@@ -1,1 +1,2 @@
-Alpha 0.3 — Boss battle preview. MAP 3 and 4. Provisional Abyss HP, rewards, behavior effects; push and weakness not implemented.
+Alpha 0.4.1
+Replace all six files. Stamina attribute costs and equipment effects remain provisional.
