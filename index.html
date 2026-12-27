@@ -1,1 +1,21 @@
-<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#151512"><link rel="manifest" href="manifest.webmanifest"><link rel="stylesheet" href="style.css?v=041"><title>Dark Souls Card Game</title></head><body><main id="app"></main><script src="game.js?v=041"></script><script>if('serviceWorker' in navigator && location.protocol==='https:')navigator.serviceWorker.register('./sw.js').catch(console.warn);</script></body></html>
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#151512">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="style.css?v=042">
+  <title>Card Adventure — Alpha 0.4.2</title>
+</head>
+<body>
+  <main id="app"></main>
+  <script src="game.js?v=042"></script>
+  <script src="ui-update.js?v=042"></script>
+  <script>
+    if ("serviceWorker" in navigator && location.protocol === "https:") {
+      navigator.serviceWorker.register("./sw.js?v=042").catch(console.warn);
+    }
+  </script>
+</body>
+</html>

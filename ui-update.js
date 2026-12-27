@@ -1,0 +1,317 @@
+/* Alpha 0.4.2 — interface and local-party improvements.
+   Load after the existing engine; no game content or artwork is included. */
+(() => {
+  "use strict";
+  if (typeof app === "undefined" || typeof render !== "function") return;
+
+  const style = document.createElement("style");
+  style.textContent = `
+    html, .hand { overflow-anchor: none; }
+    .job option:disabled { color:#82796c; }
+    .ui-hint { color:#a99c83; font-size:12px; margin:5px 0; }
+    .ui-stack-extra { display:block; border-top:1px solid #75654b; padding-top:4px; margin-top:4px; }
+    .ui-dialog { box-sizing:border-box; width:min(460px,calc(100% - 24px)); max-height:90dvh;
+      overflow:auto; padding:20px; border:1px solid #a58b61; color:#dac7a5;
+      background:#211e19; border-radius:8px; box-shadow:0 14px 60px #000b; }
+    .ui-dialog::backdrop { background:#100f0de8; }
+    .ui-dialog h2 { margin:0 0 12px; }
+    .ui-damage-list { display:grid; gap:6px; margin:12px 0; }
+    .ui-damage-list label { display:flex; align-items:center; gap:10px; padding:8px;
+      border:1px solid #504638; border-radius:4px; }
+    .ui-damage-list label:has(input:checked) { border-color:#b8a078; background:#393124; }
+    .ui-damage-list input { accent-color:#b8a078; width:18px; height:18px; }
+    .ui-defeat { text-align:center; padding:32px 20px; }
+    .ui-defeat h2 { color:#cf7764; font-size:clamp(26px,8vw,44px); letter-spacing:.12em; }
+    .ui-dialog button { width:100%; padding:12px; margin:12px 0 0; }
+  `;
+  document.head.append(style);
+
+  const selectRows = () => [...app.querySelectorAll("select.job")];
+  const readRoles = () => selectRows().map(x => x.value);
+  function lockRoles() {
+    const rows = selectRows();
+    rows.forEach(row => {
+      const taken = new Set(rows.filter(other => other !== row).map(other => other.value));
+      [...row.options].forEach(option => {
+        option.disabled = taken.has(option.value) && option.value !== row.value;
+        option.dataset.label ||= option.textContent;
+        option.textContent = option.dataset.label + (option.disabled ? "（選択済み）" : "");
+      });
+    });
+  }
+  let lastRoles = [];
+  const baseSetup = setup;
+  setup = function (...args) {
+    const previous = readRoles();
+    if (previous.length) lastRoles = previous;
+    baseSetup.apply(this, args);
+    const claimed = new Set();
+    const rows = selectRows();
+    // Preserve retained players first, then assign unused roles to new players.
+    rows.forEach((row, i) => {
+      const desired = lastRoles[i];
+      if (desired !== undefined && !claimed.has(desired) &&
+          [...row.options].some(option => option.value === desired)) {
+        row.value = desired;
+        claimed.add(desired);
+      } else row.selectedIndex = -1;
+    });
+    rows.filter(row => row.selectedIndex < 0).forEach(row => {
+      const next = [...row.options].find(option => !claimed.has(option.value));
+      if (next) { row.value = next.value; claimed.add(row.value); }
+    });
+    lockRoles();
+    lastRoles = readRoles();
+    if (rows.length > 1) {
+      const note = document.createElement("p");
+      note.className = "ui-hint";
+      note.textContent = "他のプレイヤーが選んだ役職は選択できません。";
+      rows.at(-1).closest("p")?.after(note);
+    }
+  };
+  app.addEventListener("change", event => {
+    if (event.target.matches("select.job")) { lockRoles(); lastRoles = readRoles(); }
+  });
+
+  function setVersion() {
+    const walker = document.createTreeWalker(app, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const n = walker.currentNode;
+      if (n.nodeValue.includes("Alpha 0.4.1")) {
+        n.nodeValue = n.nodeValue.replaceAll("Alpha 0.4.1", "Alpha 0.4.2");
+      }
+    }
+  }
+  const baseTitle = title;
+  title = function (...args) { lastRoles = []; baseTitle.apply(this, args); setVersion(); };
+
+  // Separate action selection from the party summary.
+  function boardActions() {
+    if (s?.screen !== "battle") return;
+    const playerButtons = [...app.querySelectorAll('button[data-a^="player"]')];
+    for (const b of playerButtons) b.remove();
+    if (s.phase === "player") {
+      app.querySelectorAll('button[data-a^="cell"]').forEach(b => {
+        const player = s.players.find(q => q.pos === +b.dataset.a.slice(4));
+        if (player) b.title = player.name + "：行動を選択";
+      });
+      const h = [...app.querySelectorAll("h3")].find(x => x.textContent.includes("PLAYER PHASE"));
+      if (h) {
+        const note = document.createElement("p");
+        note.className = "ui-hint";
+        note.textContent = s.action === "move" ? "移動先を選択してください。" :
+          "戦闘ラインのプレイヤーを選択すると、そのプレイヤーの行動を操作できます。";
+        h.after(note);
+      }
+    }
+    // Preserve the original coordinate model, but never hide living units sharing a slot.
+    for (const b of app.querySelectorAll('button[data-a^="enemy"]')) {
+      const occupants = s.enemies.filter(e => e.hp > 0 && e.pos === +b.dataset.a.slice(5));
+      for (const e of occupants.slice(1)) {
+        const badge = document.createElement("span");
+        badge.className = "ui-stack-extra";
+        badge.textContent = e.name + " · HP " + e.hp + "/" + e.max;
+        b.append(badge);
+      }
+    }
+  }
+
+  // Infinite supply is represented by a virtual warehouse entry, not an endlessly
+  // growing pool. Use the existing project-defined filler card type only.
+  function fillerTemplate() { return typeof stamina !== "undefined" ? stamina.find(c => c.t === "remnant") : null; }
+  function warehouse() {
+    if (!s || !Array.isArray(s.pool)) return;
+    const template = fillerTemplate();
+    if (!template) return;
+    s.pool = s.pool.filter(c => c.t !== template.t);
+    if (s.screen === "shop") {
+      const idx = stamina.indexOf(template);
+      app.querySelector('[data-a="buyst' + idx + '"]')?.closest(".editrow")?.remove();
+    }
+    if (s.screen === "inventory") {
+      const entry = document.createElement("p");
+      entry.textContent = template.n + "：在庫 ∞";
+      app.querySelector('[data-a="invback"]')?.before(entry);
+    }
+    if (s.screen !== "edit") return;
+    const player = s.players[s.active];
+    const total = all(player);
+    const owned = total.filter(c => c.t === template.t);
+    const visible = !s.filter || s.filter === "すべて" || s.filter === types[template.t];
+    if (!visible) return;
+    const existing = [...app.querySelectorAll(".editrow")].find(row =>
+      row.querySelector(".detailbutton")?.textContent === template.n);
+    const updateAdd = b => {
+      b.disabled = false;
+      delete b.dataset.a;
+      b.dataset.uiAction = "add-filler";
+      b.title = "共有倉庫から追加";
+    };
+    if (existing) {
+      const description = existing.querySelector("small");
+      if (description) description.textContent = types[template.t] + " · デッキ " + owned.length + " / 倉庫 ∞";
+      const b = [...existing.querySelectorAll("button")].at(-1);
+      if (b) updateAdd(b);
+    } else if (s.editTab === "stock") {
+      const section = app.querySelector('[data-a="backfire"]')?.previousElementSibling;
+      if (!section) return;
+      if (!section.querySelector(".editrow") && section.textContent.trim() === "カードなし") section.textContent = "";
+      const row = document.createElement("div");
+      row.className = "editrow";
+      const text = document.createElement("span");
+      text.textContent = template.n;
+      const detail = document.createElement("small");
+      detail.textContent = "デッキ " + owned.length + " / 倉庫 ∞";
+      text.append(detail);
+      const count = document.createElement("b"); count.textContent = "∞";
+      const add = document.createElement("button"); add.textContent = "＋"; updateAdd(add);
+      row.append(text, count, add);
+      section.append(row);
+    }
+  }
+
+  // Damage allocation pauses an incoming attack at the existing damage boundary.
+  // Zero damage and unavoidable defeat retain the engine's original behavior.
+  let pendingDamage = null, defeat = false, modal = null;
+  function openModal(className) {
+    modal?.remove();
+    const d = document.createElement("dialog");
+    d.className = "ui-dialog " + className;
+    d.setAttribute("aria-modal", "true");
+    d.addEventListener("cancel", event => event.preventDefault());
+    document.body.append(d);
+    modal = d;
+    return d;
+  }
+  function closeModal() {
+    modal?.close(); modal?.remove(); modal = null;
+  }
+  const baseRest = rest;
+  rest = function (forced, ...args) {
+    const result = baseRest.call(this, forced, ...args);
+    if (forced) { pendingDamage = null; defeat = true; }
+    return result;
+  };
+  const baseDefend = defend;
+  defend = function (...args) {
+    if (pendingDamage || defeat) return;
+    const baseDamage = damage;
+    damage = function (player, amount) {
+      const n = Math.max(0, Math.floor(amount));
+      if (n > 0 && player.hand.length && n < player.deck.length + player.hand.length) {
+        pendingDamage = { player, amount: n };
+        return false; // Engine has finished consuming defense costs; continuation is below.
+      }
+      return baseDamage(player, n);
+    };
+    try { return baseDefend.apply(this, args); }
+    finally { damage = baseDamage; }
+  };
+  function damageDialog() {
+    if (!pendingDamage || modal?.open) return;
+    const {player, amount} = pendingDamage;
+    const minHand = Math.max(0, amount - player.deck.length);
+    const maxHand = Math.min(amount, player.hand.length);
+    const chosen = new Set(player.hand.slice(0, minHand).map(c => c.id));
+    const d = openModal("ui-damage");
+    d.setAttribute("aria-labelledby", "ui-damage-title");
+    const h = document.createElement("h2");
+    h.id = "ui-damage-title"; h.textContent = player.name + " · " + amount + " ダメージ";
+    const copy = document.createElement("p"); copy.textContent = "捨てる手札を選んでください。残りは山札の上から受けます。";
+    const summary = document.createElement("p"); summary.setAttribute("aria-live","polite");
+    const list = document.createElement("div"); list.className = "ui-damage-list";
+    const ok = document.createElement("button"); ok.className = "primary"; ok.textContent = "ダメージ確定";
+    const options = [];
+    function refresh() {
+      const remaining = amount - chosen.size;
+      summary.textContent = "手札 " + chosen.size + " 枚 ／ 山札 " + remaining + " 枚";
+      ok.disabled = chosen.size < minHand || chosen.size > maxHand;
+      for (const input of options) input.disabled = !input.checked && chosen.size >= maxHand;
+    }
+    for (const c of player.hand) {
+      const label = document.createElement("label");
+      const input = document.createElement("input");
+      input.type = "checkbox"; input.checked = chosen.has(c.id);
+      input.addEventListener("change", () => {
+        if (input.checked) chosen.add(c.id); else chosen.delete(c.id);
+        refresh();
+      });
+      const name = document.createElement("span"); name.textContent = c.n;
+      label.append(input, name); list.append(label); options.push(input);
+    }
+    ok.addEventListener("click", () => {
+      if (ok.disabled || !pendingDamage) return;
+      const remaining = amount - chosen.size;
+      if (remaining > player.deck.length || [...chosen].some(id => !player.hand.some(c => c.id === id))) return;
+      for (const id of chosen) spend(player, player.hand.find(c => c.id === id));
+      player.discard.push(...player.deck.splice(0, remaining));
+      pendingDamage = null;
+      closeModal();
+      log("ダメージ：手札 " + chosen.size + " / 山札 " + remaining);
+      if (s.pending.length) s.active = s.pending[0];
+      else { s.phase = "resolved"; if (s.auto) advance(); }
+      render();
+    });
+    d.append(h, copy, summary, list, ok);
+    refresh(); d.showModal();
+  }
+  function defeatDialog() {
+    if (!defeat || modal?.open) return;
+    const d = openModal("ui-defeat");
+    d.setAttribute("aria-labelledby","ui-defeat-title");
+    const h = document.createElement("h2"); h.id = "ui-defeat-title"; h.textContent = "YOU DIED";
+    const desc = document.createElement("p"); desc.textContent = "仮インベントリーの報酬を失いました。";
+    const go = document.createElement("button"); go.className = "primary";
+    go.textContent = s.screen === "over" ? "結果画面へ" : "休息地点へ戻る";
+    go.addEventListener("click", () => { defeat = false; closeModal(); render(); });
+    d.append(h, desc, go); d.showModal();
+  }
+
+  const baseRender = render;
+  render = function (...args) {
+    // Eliminate accumulated filler copies before the engine builds its grouped rows.
+    if (s?.pool && fillerTemplate()) s.pool = s.pool.filter(c => c.t !== fillerTemplate().t);
+    baseRender.apply(this, args);
+    setVersion();
+    boardActions();
+    warehouse();
+    if (defeat) defeatDialog(); else if (pendingDamage) damageDialog();
+  };
+
+  // Capture only actions owned by this extension, leaving movement, combat, and
+  // existing validations to the original engine.
+  app.addEventListener("click", event => {
+    const custom = event.target.closest("[data-ui-action]");
+    if (custom?.dataset.uiAction === "add-filler" && !custom.disabled && s?.screen === "edit") {
+      event.stopImmediatePropagation(); event.preventDefault();
+      const c = fillerTemplate();
+      if (c) s.players[s.active].deck.push(card(c.n, c.t));
+      render();
+      return;
+    }
+    const button = event.target.closest("[data-a]");
+    if (!button || button.disabled || s?.screen !== "battle" || s.phase !== "player") return;
+    const action = button.dataset.a;
+    if (action.startsWith("cell") && s.action !== "move") {
+      const next = s.players.findIndex(p => p.pos === +action.slice(4));
+      if (next >= 0) {
+        event.stopImmediatePropagation(); event.preventDefault();
+        s.active = next; s.action = ""; s.selected = []; s.weapon = null; s.notice = "";
+        render();
+      }
+      return;
+    }
+    if (action.startsWith("card") && s.action === "exchange") {
+      const oldHand = app.querySelector(".hand");
+      const y = window.scrollY, left = oldHand?.scrollLeft || 0;
+      // Existing click handler synchronously replaces the DOM. Restore the actual
+      // viewport and hand strip immediately afterward, without focusing the new card.
+      queueMicrotask(() => {
+        const hand = app.querySelector(".hand");
+        if (hand) hand.scrollLeft = left;
+        window.scrollTo({top:y, behavior:"instant"});
+      });
+    }
+  }, true);
+  setVersion();
+})();
