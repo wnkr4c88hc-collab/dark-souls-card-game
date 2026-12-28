@@ -1,4 +1,4 @@
-/* Alpha 0.5.2 — interface and local-party improvements.
+/* Alpha 0.5.3 — interface and local-party improvements.
    Load after the existing engine; no game content or artwork is included. */
 (() => {
   "use strict";
@@ -73,8 +73,8 @@
       panel.append(make('h2','SELECT YOUR PARTY'),make('small','操作人数'));
       const counts=make('div','','party-count'); panel.append(counts);
       for(let n=1;n<=4;n++) button(counts,String(n),rows.length===n,()=>{count.value=String(n); count.dispatchEvent(new Event('change',{bubbles:true}));});
-      panel.append(make('small','プレイヤーを選択'));
-      const players=make('div','','party-players'); panel.append(players);
+      if(rows.length>1) panel.append(make('small','プレイヤーを選択'));
+      const players=make('div','','party-players'); if(rows.length>1) panel.append(players);
       rows.forEach((r,i)=>button(players,'P'+(i+1)+' · '+r.selectedOptions[0].dataset.label,activePlayer===i,()=>{activePlayer=i;refresh();}));
       panel.append(make('h3','P'+(activePlayer+1)+' — SELECT CLASS'));
       const cards=make('div','','party-classes'); panel.append(cards);
@@ -82,7 +82,9 @@
       [...rows[activePlayer].options].forEach((o,k)=>{
         const owner=rows.findIndex(r=>r.value===o.value);
         const b=button(cards,'',owner===activePlayer,()=>{const r=rows[activePlayer];r.value=o.value;r.dispatchEvent(new Event('change',{bubbles:true}));refresh();});
-        b.append(make('small',owner<0?'AVAILABLE':'PLAYER '+(owner+1)),make('span',symbols[k]||'✦','class-symbol'),make('strong',o.dataset.label),make('small',english[k]||''),make('small',owner===activePlayer?'SELECTED':owner<0?'選択':'タップで交換'));
+        const glyph=make('span','','class-symbol'); glyph.innerHTML=icons[o.dataset.label]||'';
+        b.append(glyph,make('strong',o.dataset.label),make('small',english[k]||''));
+        if(owner>=0&&owner!==activePlayer)b.append(make('small','P'+(owner+1)+' と交換'));
       });
       panel.append(make('h3','SELECT MAP'));
       const maps=make('div','','party-maps'); panel.append(maps);
@@ -136,7 +138,7 @@
     while (walker.nextNode()) {
       const n = walker.currentNode;
       if (n.nodeValue.includes("Alpha 0.4.1")) {
-        n.nodeValue = n.nodeValue.replaceAll("Alpha 0.4.1", "Alpha 0.5.2");
+        n.nodeValue = n.nodeValue.replaceAll("Alpha 0.4.1", "Alpha 0.5.3");
       }
     }
   }
