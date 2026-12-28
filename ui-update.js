@@ -1,4 +1,4 @@
-/* Alpha 0.4.5 — interface and local-party improvements.
+/* Alpha 0.4.6 — interface and local-party improvements.
    Load after the existing engine; no game content or artwork is included. */
 (() => {
   "use strict";
@@ -136,7 +136,7 @@
     while (walker.nextNode()) {
       const n = walker.currentNode;
       if (n.nodeValue.includes("Alpha 0.4.1")) {
-        n.nodeValue = n.nodeValue.replaceAll("Alpha 0.4.1", "Alpha 0.4.5");
+        n.nodeValue = n.nodeValue.replaceAll("Alpha 0.4.1", "Alpha 0.4.6");
       }
     }
   }
@@ -360,6 +360,21 @@
     }
   };
 
+  function discardDialog() {
+    if (modal?.open) return;
+    const p=s.players[s.active], d=openModal('ui-discard');
+    const h=document.createElement('h2'); h.textContent='DISCARD PILE';
+    const desc=document.createElement('p'); desc.textContent=p.name+' / 捨て札 '+p.discard.length+'枚';
+    const grid=document.createElement('div'); grid.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px';
+    const info=document.createElement('p'); info.textContent=p.discard.length?'カードを選択すると詳細を表示':'捨て札なし';
+    for(const g of group(p.discard)) { const c=g[0], b=document.createElement('button'); b.style.cssText='margin:0;min-height:95px;white-space:normal'; b.textContent=c.n+' ×'+g.length; b.onclick=()=>{info.textContent=c.n+' — '+cardInfo(c)}; grid.append(b); }
+    const close=document.createElement('button'); close.textContent='閉じる'; close.onclick=closeModal;
+    d.append(h,desc,grid,info,close); d.showModal();
+  }
+  app.addEventListener('click',event=>{
+    const b=event.target.closest('[data-a="discardview"]');
+    if(b&&s?.screen==='battle'){event.stopImmediatePropagation();event.preventDefault();discardDialog();}
+  },true);
   // Capture only actions owned by this extension, leaving movement, combat, and
   // existing validations to the original engine.
   app.addEventListener("click", event => {
