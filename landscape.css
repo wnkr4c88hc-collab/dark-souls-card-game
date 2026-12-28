@@ -1,0 +1,23 @@
+#rotate051{display:none}
+@media (orientation:portrait) and (pointer:coarse){#rotate051{display:grid;position:fixed;inset:0;z-index:2147483647;background:#151512;color:#dac7a5;place-items:center;text-align:center;font-size:48px}#rotate051 h2{font-size:20px}#rotate051 p{font-size:15px}body:has(#rotate051){overflow:hidden}#app{visibility:hidden}dialog{visibility:hidden}}
+@media (orientation:landscape){
+main{max-width:1200px;padding: max(5px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(5px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left))}
+main[data-screen=battle]{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:4px 8px;align-items:start;font-size:clamp(11px,1.5vw,15px)}
+main[data-screen=battle]>small,main[data-screen=battle]>.hud,main[data-screen=battle]>.bosshead,main[data-screen=battle]>.row,main[data-screen=battle]>section:has(.hand),main[data-screen=battle]>.log{grid-column:1/-1}
+main[data-screen=battle]>.grid{grid-column:1;gap:3px}
+main[data-screen=battle]>.grid:has([data-a^=enemy]){grid-row:5}
+main[data-screen=battle]>p.center{grid-column:1;grid-row:6;margin:0;line-height:1}
+main[data-screen=battle]>.grid:has([data-a^=cell]){grid-row:7}
+main[data-screen=battle]>section:not(.hud):not(.bosshead):not(:has(.hand)){grid-column:2;grid-row:5/8;align-self:stretch;overflow:auto;max-height:35dvh}
+main[data-screen=battle]:not(:has(.bosshead))>.row{grid-row:4}
+main[data-screen=battle]>.hud{position:static;margin:0;padding:4px 8px;box-shadow:none;line-height:1.15}
+main[data-screen=battle] .hudtop{margin-bottom:2px}main[data-screen=battle] .phase-label{padding:2px;font-size:11px}
+main[data-screen=battle] .bosshead{margin:0;padding:3px 8px;display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:3px}main[data-screen=battle] .bosshead .bar{grid-column:1/-1}
+main[data-screen=battle] h2{font-size:clamp(13px,2.3vh,21px);margin:0;letter-spacing:1px}main[data-screen=battle] h3{font-size:13px;margin:3px 0}
+main[data-screen=battle] section{margin:0;padding:4px 6px}main[data-screen=battle] p{margin:3px 0}main[data-screen=battle] button{padding:4px 6px;margin:2px;font-size:clamp(10px,1.6vh,14px)}
+main[data-screen=battle] .cell{margin:0;min-height:clamp(29px,7.3dvh,65px);padding:2px;line-height:1.05}main[data-screen=battle] .enemyart{display:inline;font-size:clamp(11px,2.5vh,22px)}main[data-screen=battle] .cell small{font-size:10px}
+main[data-screen=battle] .actionstatus{gap:2px}main[data-screen=battle] .actionstatus small{padding:2px;font-size:10px}
+main[data-screen=battle] .hand{padding:3px 2px;gap:4px}main[data-screen=battle] .playing{flex:1 0 0;min-width:65px;min-height:clamp(55px,15dvh,115px);margin:0;padding:3px;gap:2px}main[data-screen=battle] .art{min-height:0;font-size:clamp(15px,4vh,32px);line-height:1}main[data-screen=battle] .cardinfo,main[data-screen=battle] .ranged050{font-size:10px}main[data-screen=battle] .log{margin:0}
+main[data-screen=map] svg{max-height:48dvh}main[data-screen=map] h2{margin:5px 0}main[data-screen=map] section{margin:4px 0;padding:4px}
+}
+@media (orientation:landscape) and (max-height:480px){main[data-screen=battle] .hud{display:grid;grid-template-columns:1fr 2fr;gap:2px 6px}main[data-screen=battle] .hud .row{grid-column:2;grid-row:1/3}main[data-screen=battle] .phase-label{grid-column:1/-1}main[data-screen=battle] .hudtop{font-size:10px}main[data-screen=battle] .cell .cardname{display:inline;margin-right:3px}main[data-screen=battle] .cell small{display:inline}main[data-screen=battle] .playing{min-height:52px}main[data-screen=battle] .ui-hint{font-size:10px}main[data-screen=battle] .log{font-size:10px}}
