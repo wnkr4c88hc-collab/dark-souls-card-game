@@ -1,4 +1,4 @@
-/* Alpha 0.4.6 — interface and local-party improvements.
+/* Alpha 0.4.7 — interface and local-party improvements.
    Load after the existing engine; no game content or artwork is included. */
 (() => {
   "use strict";
@@ -136,7 +136,7 @@
     while (walker.nextNode()) {
       const n = walker.currentNode;
       if (n.nodeValue.includes("Alpha 0.4.1")) {
-        n.nodeValue = n.nodeValue.replaceAll("Alpha 0.4.1", "Alpha 0.4.6");
+        n.nodeValue = n.nodeValue.replaceAll("Alpha 0.4.1", "Alpha 0.4.7");
       }
     }
   }
