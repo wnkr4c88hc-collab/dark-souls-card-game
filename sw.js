@@ -1,5 +1,5 @@
-const CACHE = "card-adventure-alpha-049-soul-effects";
-const ASSETS = ["./", "./index.html", "./style.css?v=049-soul-effects", "./game.js?v=049-soul-effects", "./ui-update.js?v=049-soul-effects", "./manifest.webmanifest", "./animation.js?v=049-soul-effects"];
+const CACHE = "card-adventure-alpha-050-map2-ranged";
+const ASSETS = ["./", "./index.html", "./style.css?v=050-map2-ranged", "./game.js?v=050-map2-ranged", "./ui-update.js?v=050-map2-ranged", "./manifest.webmanifest", "./animation.js?v=050-map2-ranged"];
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(ASSETS)).then(() => self.skipWaiting()));
 });
