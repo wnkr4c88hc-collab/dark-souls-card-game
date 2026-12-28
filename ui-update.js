@@ -1,4 +1,4 @@
-/* Alpha 0.4.3 — interface and local-party improvements.
+/* Alpha 0.4.4 — interface and local-party improvements.
    Load after the existing engine; no game content or artwork is included. */
 (() => {
   "use strict";
@@ -16,6 +16,16 @@
     @keyframes phasefade {0%,100%{opacity:0} 18%,78%{opacity:1}}
     .phase-label {text-align:center;color:#dac7a5;font:14px Georgia,serif;letter-spacing:.1em;padding:5px;}
 
+    .class-picker {display:grid;gap:12px;background:linear-gradient(145deg,#25231e,#151512);padding:16px;border:1px solid #62543e;}
+    .class-picker h2,.class-picker h3 {text-align:center;color:#dac7a5;font-family:Georgia,serif;letter-spacing:.09em;margin:8px 0;}
+    .class-picker small {color:#b8a078;}
+    .party-count,.party-players {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;}
+    .party-classes,.party-maps {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
+    .class-picker button {min-width:0;white-space:normal;background:#25231e;color:#dac7a5;border:1px solid #504638;padding:10px 5px;}
+    .class-picker button.chosen {border-color:#dac7a5;background:#3b3223;box-shadow:inset 0 0 14px #b8a07833;}
+    .party-classes button {display:flex;flex-direction:column;align-items:center;gap:6px;min-height:145px;}
+    .class-symbol {font-size:36px;color:#dac7a5;line-height:1.2;}
+    @media(min-width:760px){.party-classes{grid-template-columns:repeat(auto-fit,minmax(140px,1fr));}}
     .job option:disabled { color:#82796c; }
     .ui-hint { color:#a99c83; font-size:12px; margin:5px 0; }
     .ui-stack-extra { display:block; border-top:1px solid #75654b; padding-top:4px; margin-top:4px; }
@@ -48,7 +58,38 @@
       });
     });
   }
-  let lastRoles = [];
+  let lastRoles = [], activePlayer = 0;
+  function classPicker() {
+    const rows = selectRows();
+    if (!rows.length) return;
+    activePlayer = Math.min(activePlayer, rows.length - 1);
+    const count = app.querySelector('#count'), map = app.querySelector('#map');
+    const section = count.closest('section');
+    section.style.display = "none";
+    const panel = document.createElement('section'); panel.className = 'class-picker';
+    const make = (tag, text, cls) => { const e = document.createElement(tag); e.textContent = text; if(cls)e.className=cls; return e; };
+    const button = (parent, text, selected, action) => { const b=make('button',text,selected?'chosen':''); b.type='button'; b.setAttribute('aria-pressed',String(selected)); b.onclick=action; parent.append(b); return b; };
+    function refresh() { panel.replaceChildren();
+      panel.append(make('h2','SELECT YOUR PARTY'),make('small','操作人数'));
+      const counts=make('div','','party-count'); panel.append(counts);
+      for(let n=1;n<=4;n++) button(counts,String(n),rows.length===n,()=>{count.value=String(n); count.dispatchEvent(new Event('change',{bubbles:true}));});
+      panel.append(make('small','プレイヤーを選択'));
+      const players=make('div','','party-players'); panel.append(players);
+      rows.forEach((r,i)=>button(players,'P'+(i+1)+' · '+r.selectedOptions[0].dataset.label,activePlayer===i,()=>{activePlayer=i;refresh();}));
+      panel.append(make('h3','P'+(activePlayer+1)+' — SELECT CLASS'));
+      const cards=make('div','','party-classes'); panel.append(cards);
+      const symbols=['♜','⚔','✦','☾'], english=['KNIGHT','ASSASSIN','HERALD','SORCERER'];
+      [...rows[activePlayer].options].forEach((o,k)=>{
+        const owner=rows.findIndex(r=>r.value===o.value);
+        const b=button(cards,'',owner===activePlayer,()=>{const r=rows[activePlayer];r.value=o.value;r.dispatchEvent(new Event('change',{bubbles:true}));refresh();});
+        b.append(make('small',owner<0?'AVAILABLE':'PLAYER '+(owner+1)),make('span',symbols[k]||'✦','class-symbol'),make('strong',o.dataset.label),make('small',english[k]||''),make('small',owner===activePlayer?'SELECTED':owner<0?'選択':'タップで交換'));
+      });
+      panel.append(make('h3','SELECT MAP'));
+      const maps=make('div','','party-maps'); panel.append(maps);
+      [...map.options].forEach(o=>button(maps,o.textContent,map.value===o.value,()=>{map.value=o.value;map.dispatchEvent(new Event('change',{bubbles:true}));refresh();}));
+    }
+    section.after(panel); refresh();
+  }
   const baseSetup = setup;
   setup = function (...args) {
     const previous = readRoles();
@@ -71,6 +112,7 @@
     });
     lockRoles();
     lastRoles = readRoles();
+    classPicker();
     if (rows.length > 1) {
       const note = document.createElement("p");
       note.className = "ui-hint";
@@ -94,7 +136,7 @@
     while (walker.nextNode()) {
       const n = walker.currentNode;
       if (n.nodeValue.includes("Alpha 0.4.1")) {
-        n.nodeValue = n.nodeValue.replaceAll("Alpha 0.4.1", "Alpha 0.4.3");
+        n.nodeValue = n.nodeValue.replaceAll("Alpha 0.4.1", "Alpha 0.4.4");
       }
     }
   }

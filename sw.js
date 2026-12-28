@@ -1,10 +1,10 @@
-const CACHE = "card-adventure-alpha-043-role1";
-const ASSETS = ["./", "./index.html", "./style.css?v=043-role1", "./game.js?v=043-role1", "./ui-update.js?v=043-role1", "./manifest.webmanifest"];
+const CACHE = "card-adventure-alpha-044-class1";
+const ASSETS = ["./", "./index.html", "./style.css?v=044-class1", "./game.js?v=044-class1", "./ui-update.js?v=044-class1", "./manifest.webmanifest"];
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(ASSETS)).then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", event => {
-  event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key !== CACHE && /-alpha-04[123]$/.test(key)).map(key => caches.delete(key)))).then(() => self.clients.claim()));
+  event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key !== CACHE && /^card-adventure-alpha-/.test(key)).map(key => caches.delete(key)))).then(() => self.clients.claim()));
 });
 self.addEventListener("fetch", event => {
   if (event.request.method !== "GET" || new URL(event.request.url).origin !== location.origin) return;
