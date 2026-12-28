@@ -1,4 +1,4 @@
-/* Alpha 0.4.7 — interface and local-party improvements.
+/* Alpha 0.4.8 — interface and local-party improvements.
    Load after the existing engine; no game content or artwork is included. */
 (() => {
   "use strict";
@@ -136,7 +136,7 @@
     while (walker.nextNode()) {
       const n = walker.currentNode;
       if (n.nodeValue.includes("Alpha 0.4.1")) {
-        n.nodeValue = n.nodeValue.replaceAll("Alpha 0.4.1", "Alpha 0.4.7");
+        n.nodeValue = n.nodeValue.replaceAll("Alpha 0.4.1", "Alpha 0.4.8");
       }
     }
   }
@@ -251,13 +251,28 @@
     return result;
   };
   const baseDefend = defend;
+  let confirmedTake = false;
+  function takeDialog() {
+    if (modal?.open || s.phase !== 'defend') return;
+    const player=s.players[s.pending[0]], enemy=s.enemies[s.idx];
+    if (!player || !enemy) return;
+    const d=openModal('ui-take-confirm');
+    const h=document.createElement('h2'); h.textContent=player.name+' · '+enemy.atk+' DAMAGE';
+    const text=document.createElement('p'); text.textContent='ダメージを受けますか？ 確定前はカードを消費しません。';
+    const cancel=document.createElement('button'); cancel.textContent='キャンセル'; cancel.onclick=closeModal;
+    const ok=document.createElement('button'); ok.className='primary'; ok.textContent='受ける';
+    ok.onclick=()=>{closeModal();confirmedTake=true;try{defend('take');}finally{confirmedTake=false;}render();};
+    d.append(h,text,cancel,ok); d.showModal();
+  }
   defend = function (...args) {
     if (pendingDamage || defeat) return;
+    if(args[0]==='take' && !confirmedTake){const p=s.players[s.pending[0]],e=s.enemies[s.idx];if(!p||!e)return;if(e.handFirst||!p.hand.length||e.atk>=p.hand.length+p.deck.length){takeDialog();return;}}
+    const rollback = args[0]==='take' && !s.enemies[s.idx]?.handFirst ? {pending:[...s.pending],results:{...s.results},guard:s.guard,selected:[...s.selected],log:[...s.log],active:s.active,player:s.players[s.pending[0]],hand:[...s.players[s.pending[0]].hand],deck:[...s.players[s.pending[0]].deck],discard:[...s.players[s.pending[0]].discard],frost:s.players[s.pending[0]].frost} : null;
     const baseDamage = damage;
     damage = function (player, amount) {
       const n = Math.max(0, Math.floor(amount));
       if (n > 0 && player.hand.length && n < player.deck.length + player.hand.length) {
-        pendingDamage = { player, amount: n };
+        pendingDamage = { player, amount: n, rollback };
         return false; // Engine has finished consuming defense costs; continuation is below.
       }
       return baseDamage(player, n);
@@ -267,7 +282,7 @@
   };
   function damageDialog() {
     if (!pendingDamage || modal?.open) return;
-    const {player, amount} = pendingDamage;
+    const {player, amount, rollback} = pendingDamage;
     const minHand = Math.max(0, amount - player.deck.length);
     const maxHand = Math.min(amount, player.hand.length);
     const chosen = new Set(player.hand.slice(0, minHand).map(c => c.id));
@@ -306,11 +321,14 @@
       pendingDamage = null;
       closeModal();
       log("ダメージ：手札 " + chosen.size + " / 山札 " + remaining);
+      window.combatFeedback048?.({source:s.enemies[s.idx]?.name,target:player.name,targetPos:player.pos,side:"player",amount,original:s.enemies[s.idx]?.atk,kind:"damage"});
       if (s.pending.length) s.active = s.pending[0];
       else { s.phase = "resolved"; if (s.auto) advance(); }
       render();
     });
-    d.append(h, copy, summary, list, ok);
+    d.append(h, copy, summary, list);
+    if(rollback){const cancel=document.createElement('button');cancel.textContent='キャンセル';cancel.onclick=()=>{const r=rollback;Object.assign(s,{pending:r.pending,results:r.results,guard:r.guard,selected:r.selected,log:r.log,active:r.active,phase:'defend'});Object.assign(r.player,{hand:r.hand,deck:r.deck,discard:r.discard,frost:r.frost});pendingDamage=null;closeModal();render();};d.append(cancel);}
+    d.append(ok);
     refresh(); d.showModal();
   }
   function defeatDialog() {
