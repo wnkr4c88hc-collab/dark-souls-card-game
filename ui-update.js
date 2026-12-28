@@ -1,4 +1,4 @@
-/* Alpha 0.4.2 — interface and local-party improvements.
+/* Alpha 0.4.3 — interface and local-party improvements.
    Load after the existing engine; no game content or artwork is included. */
 (() => {
   "use strict";
@@ -7,6 +7,15 @@
   const style = document.createElement("style");
   style.textContent = `
     html, .hand { overflow-anchor: none; }
+    .hand { scroll-snap-type:none!important; justify-content:flex-start!important; }
+    .hand .playing { scroll-snap-align:none!important; }
+    .phase-banner { position:fixed; inset:0; z-index:100; display:grid; place-items:center; pointer-events:auto; animation:phasefade 1.2s both; }
+    .phase-banner div { width:100%; text-align:center; padding:24px 0; background:linear-gradient(90deg,transparent,#080807 18%,#080807 82%,transparent); font:clamp(22px,6vw,42px) Georgia,serif; letter-spacing:.12em; color:#dac7a5; }
+    .phase-banner.enemy div {color:#cf7764;}
+    .phase-banner small {display:block;font:13px sans-serif; margin-top:8px; color:inherit;}
+    @keyframes phasefade {0%,100%{opacity:0} 18%,78%{opacity:1}}
+    .phase-label {text-align:center;color:#dac7a5;font:14px Georgia,serif;letter-spacing:.1em;padding:5px;}
+
     .job option:disabled { color:#82796c; }
     .ui-hint { color:#a99c83; font-size:12px; margin:5px 0; }
     .ui-stack-extra { display:block; border-top:1px solid #75654b; padding-top:4px; margin-top:4px; }
@@ -78,7 +87,7 @@
     while (walker.nextNode()) {
       const n = walker.currentNode;
       if (n.nodeValue.includes("Alpha 0.4.1")) {
-        n.nodeValue = n.nodeValue.replaceAll("Alpha 0.4.1", "Alpha 0.4.2");
+        n.nodeValue = n.nodeValue.replaceAll("Alpha 0.4.1", "Alpha 0.4.3");
       }
     }
   }
@@ -267,15 +276,39 @@
     d.append(h, desc, go); d.showModal();
   }
 
+  let lastPhase = null, bannerTimer;
   const baseRender = render;
   render = function (...args) {
     // Eliminate accumulated filler copies before the engine builds its grouped rows.
     if (s?.pool && fillerTemplate()) s.pool = s.pool.filter(c => c.t !== fillerTemplate().t);
+    const oldHand = app.querySelector('.hand');
+    const left = oldHand?.scrollLeft ?? 0, top = window.scrollY;
+    const battle = s?.screen === 'battle';
     baseRender.apply(this, args);
     setVersion();
     boardActions();
     warehouse();
     if (defeat) defeatDialog(); else if (pendingDamage) damageDialog();
+    const hand = app.querySelector('.hand');
+    if (battle && oldHand && hand) {
+      hand.scrollLeft = left;
+      window.scrollTo(0, top);
+      requestAnimationFrame(() => { if (hand.isConnected) hand.scrollLeft = left; });
+    }
+    const phase = battle && !defeat ? (s.phase === 'player' ? 'PLAYER' : 'ENEMY') : null;
+    if (phase) {
+      const label = document.createElement('div'); label.className='phase-label'; label.textContent=phase+' TURN';
+      (app.querySelector('.hud') || app).append(label);
+    }
+    if (phase !== lastPhase) {
+      document.querySelector('.phase-banner')?.remove(); clearTimeout(bannerTimer);
+      if (phase) {
+        const banner=document.createElement('div'); banner.className='phase-banner '+phase.toLowerCase();
+        banner.innerHTML='<div>'+phase+' TURN<small>'+(phase==='PLAYER'?'プレイヤーターン':'エネミーターン')+'</small></div>';
+        document.body.append(banner); bannerTimer=setTimeout(()=>banner.remove(),1200);
+      }
+      lastPhase=phase;
+    }
   };
 
   // Capture only actions owned by this extension, leaving movement, combat, and
@@ -301,17 +334,7 @@
       }
       return;
     }
-    if (action.startsWith("card") && s.action === "exchange") {
-      const oldHand = app.querySelector(".hand");
-      const y = window.scrollY, left = oldHand?.scrollLeft || 0;
-      // Existing click handler synchronously replaces the DOM. Restore the actual
-      // viewport and hand strip immediately afterward, without focusing the new card.
-      queueMicrotask(() => {
-        const hand = app.querySelector(".hand");
-        if (hand) hand.scrollLeft = left;
-        window.scrollTo({top:y, behavior:"instant"});
-      });
-    }
+
   }, true);
   setVersion();
 })();
