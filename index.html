@@ -5,19 +5,20 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#151512">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="style.css?v=051-landscape">
-  <title>Card Adventure — Alpha 0.5.1</title>
-<link rel="stylesheet" href="landscape.css?v=051-landscape">
+  <link rel="stylesheet" href="style.css?v=052-duel">
+  <title>Card Adventure — Alpha 0.5.2</title>
+<link rel="stylesheet" href="duel.css?v=052-duel">
 </head>
 <body>
   <main id="app"></main>
-<div id="rotate051" role="status"><div>↻<h2>ROTATE YOUR DEVICE</h2><p>端末を横向きにしてください</p></div></div>
-  <script src="game.js?v=051-landscape"></script>
-  <script src="ui-update.js?v=051-landscape"></script>
-  <script src="animation.js?v=051-landscape"></script>
+
+  <script src="game.js?v=052-duel"></script>
+  <script src="ui-update.js?v=052-duel"></script>
+  <script src="animation.js?v=052-duel"></script>
+  <script src="duel.js?v=052-duel"></script>
   <script>
     if ("serviceWorker" in navigator && location.protocol === "https:") {
-      navigator.serviceWorker.register("./sw.js?v=051-landscape").catch(console.warn);
+      navigator.serviceWorker.register("./sw.js?v=052-duel").catch(console.warn);
     }
   </script>
 </body>
