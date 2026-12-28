@@ -42,9 +42,9 @@
     rows.forEach(row => {
       const taken = new Set(rows.filter(other => other !== row).map(other => other.value));
       [...row.options].forEach(option => {
-        option.disabled = taken.has(option.value) && option.value !== row.value;
+        option.disabled = false;
         option.dataset.label ||= option.textContent;
-        option.textContent = option.dataset.label + (option.disabled ? "（選択済み）" : "");
+        option.textContent = option.dataset.label + (taken.has(option.value) ? "（交換）" : "");
       });
     });
   }
@@ -74,12 +74,19 @@
     if (rows.length > 1) {
       const note = document.createElement("p");
       note.className = "ui-hint";
-      note.textContent = "他のプレイヤーが選んだ役職は選択できません。";
+      note.textContent = "使用済みの役職を選ぶと、そのプレイヤーと役職を交換します。";
       rows.at(-1).closest("p")?.after(note);
     }
   };
   app.addEventListener("change", event => {
-    if (event.target.matches("select.job")) { lockRoles(); lastRoles = readRoles(); }
+    if (event.target.matches("select.job")) {
+      const rows = selectRows();
+      const i = rows.indexOf(event.target);
+      const previous = lastRoles[i];
+      const other = rows.findIndex((row, j) => j !== i && row.value === event.target.value);
+      if (other >= 0) rows[other].value = previous;
+      lockRoles(); lastRoles = readRoles();
+    }
   });
 
   function setVersion() {
