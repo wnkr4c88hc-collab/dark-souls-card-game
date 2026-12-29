@@ -1,5 +1,5 @@
-const CACHE = "card-adventure-alpha-053-duel";
-const ASSETS = ["./", "./index.html", "./style.css?v=053-duel", "./game.js?v=053-duel", "./ui-update.js?v=053-duel", "./manifest.webmanifest", "./duel.css?v=053-duel", "./duel.js?v=053-duel", "./animation.js?v=053-duel"];
+const CACHE = "card-adventure-alpha-054-sync";
+const ASSETS = ["./", "./index.html", "./style.css?v=054-sync", "./game.js?v=054-sync", "./ui-update.js?v=054-sync", "./manifest.webmanifest", "./duel.css?v=054-sync", "./duel.js?v=054-sync", "./animation.js?v=054-sync"];
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(ASSETS)).then(() => self.skipWaiting()));
 });
