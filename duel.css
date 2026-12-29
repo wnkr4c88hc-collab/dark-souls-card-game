@@ -26,7 +26,7 @@ main[data-screen=battle] .duel-hand .playing .art{display:flex;align-items:cente
 .cardglyph058{width:24px;height:24px;display:inline-block;vertical-align:middle;flex-shrink:0}.rowkind058{display:inline-flex;align-items:center;gap:3px;color:var(--kind058);font-size:10px;margin-right:4px}.rowkind058 .cardglyph058{width:16px;height:16px}
 main[data-screen=battle] .duel-hand .playing.usable058{box-shadow:inset 0 0 9px #b09b6826,0 0 5px #b09b6833}main[data-screen=battle] .duel-hand .playing.muted058:not(.active){filter:saturate(.65);opacity:.85}main[data-screen=battle] .duel-hand .playing.active{border-color:#e4c78c;outline:1px solid #e4c78c;transform:translateY(-3px);box-shadow:0 0 8px #b09b6866}main[data-screen=battle] .duel-hand .playing.weak058 .cardinfo{color:#e4c78c}
 
-/* Alpha 0.6.0: antique surfaces with distinct interaction states. */
+/* Alpha 0.6.1: antique surfaces with distinct interaction states. */
 .kind-attack{--kind058:#d19a88;--surface060:#50332e;--art060:#392621}
 .kind-defense{--kind058:#a2bfce;--surface060:#303e49;--art060:#222e37}
 .kind-item{--kind058:#aec3a1;--surface060:#354438;--art060:#263329}
