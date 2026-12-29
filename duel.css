@@ -18,10 +18,30 @@ main[data-screen=battle] .duel-board .cell small{line-height:1.05;margin:0;font-
 .duel-board .cell{position:relative}.status056{position:absolute;right:3px;top:3px;font-size:12px;line-height:15px;width:17px;height:17px;border:1px solid #d4a35e;border-radius:50%;background:#382c20;color:#e6ae62;z-index:2}.status056.frost{top:auto;bottom:3px;color:#a5d6ff;border-color:#91bde4;background:#233344}.status-note056{color:#e6ae62;font-size:11px;line-height:1.2}
 
 .weakness-tag{display:inline-block;font-size:10px;line-height:1;white-space:nowrap;position:absolute;top:2px;right:3px;pointer-events:none}.bosshead .weakness-tag{position:static;margin-left:6px}.cell{position:relative}
-/* Alpha 0.5.8: restrained antique card identities */
+/* Alpha 0.5.9: restrained antique card identities */
 .kind-attack{--kind058:#a65e50}.kind-defense{--kind058:#718a9d}.kind-item{--kind058:#82977c}.kind-energy{--kind058:#b09b68}
 main[data-screen=battle] .duel-hand .playing{position:relative;box-sizing:border-box;border:1px solid var(--kind058,#b09b68);border-top:3px solid var(--kind058,#b09b68);background:linear-gradient(150deg,#302b22,#1b1a17 65%,#252119);color:#d6c7a6;padding:2px!important;gap:1px;transition:transform .15s,box-shadow .15s;min-height:85px;overflow:visible}
 .kind058{display:block;color:var(--kind058);font-size:clamp(7px,1.9vw,10px);letter-spacing:.015em;line-height:1.1;font-weight:bold;white-space:nowrap}
 main[data-screen=battle] .duel-hand .playing .art{display:flex;align-items:center;justify-content:center;gap:2px;background:radial-gradient(ellipse,#49402e,#171613);border:1px solid #665c48;color:var(--kind058);min-height:23px;height:clamp(23px,4.5dvh,38px);margin:2px 0;font-size:clamp(12px,3.2vw,19px)}
 .cardglyph058{width:24px;height:24px;display:inline-block;vertical-align:middle;flex-shrink:0}.rowkind058{display:inline-flex;align-items:center;gap:3px;color:var(--kind058);font-size:10px;margin-right:4px}.rowkind058 .cardglyph058{width:16px;height:16px}
 main[data-screen=battle] .duel-hand .playing.usable058{box-shadow:inset 0 0 9px #b09b6826,0 0 5px #b09b6833}main[data-screen=battle] .duel-hand .playing.muted058:not(.active){filter:saturate(.65);opacity:.85}main[data-screen=battle] .duel-hand .playing.active{border-color:#e4c78c;outline:1px solid #e4c78c;transform:translateY(-3px);box-shadow:0 0 8px #b09b6866}main[data-screen=battle] .duel-hand .playing.weak058 .cardinfo{color:#e4c78c}
+
+/* Alpha 0.6.0: antique surfaces with distinct interaction states. */
+.kind-attack{--kind058:#d19a88;--surface060:#50332e;--art060:#392621}
+.kind-defense{--kind058:#a2bfce;--surface060:#303e49;--art060:#222e37}
+.kind-item{--kind058:#aec3a1;--surface060:#354438;--art060:#263329}
+.kind-energy{--kind058:#d5bd82;--surface060:#4a4130;--art060:#332d22}
+main[data-screen=battle] .duel-hand .playing{background:linear-gradient(145deg,var(--surface060),var(--art060));color:#f0e4cd;border-color:var(--kind058);transition:transform .15s,box-shadow .15s,background .15s}
+main[data-screen=battle] .duel-hand .playing .art{background:radial-gradient(ellipse,var(--surface060),var(--art060));border-color:var(--kind058)}
+main[data-screen=battle] .duel-hand .playing .cardname,main[data-screen=battle] .duel-hand .playing .cardinfo{color:#f0e4cd}
+main[data-screen=battle] .duel-hand .playing.muted058:not(.active){filter:none;opacity:1;box-shadow:none}
+main[data-screen=battle] .duel-hand .playing.usable058{background:linear-gradient(145deg,#806735,#594522);border-color:#f1d28a;box-shadow:inset 0 0 0 1px #d7b46a,0 0 5px #b99a5866}
+main[data-screen=battle] .duel-hand .playing.usable058 .art{background:radial-gradient(ellipse,#806735,#49391f);border-color:#d7b46a}
+main[data-screen=battle] .duel-hand .playing.usable058 .kind058{color:#ffe4a0}
+main[data-screen=battle] .duel-hand .playing.active{background:linear-gradient(145deg,#a08446,#70572c);border-color:#fff0bc;outline:1px solid #fff0bc;box-shadow:0 0 9px #e4c78c99;transform:translateY(-3px)}
+main[data-screen=battle] .duel-hand .playing.active::after{content:'✓';position:absolute;right:2px;top:12px;width:14px;height:14px;line-height:14px;font-size:11px;font-weight:bold;color:#302416;background:#ffe5a1;border-radius:50%;pointer-events:none;z-index:2}
+main[data-screen=battle] .duel-hand .playing.weak058 .cardinfo{color:#ffe0a0}
+/* Preserve category colors even when available; energy alone uses the gold surface. */
+main[data-screen=battle] .duel-hand .playing.usable058:not(.kind-energy):not(.active){background:linear-gradient(145deg,var(--surface060),var(--surface060));border-color:var(--kind058);box-shadow:inset 0 0 0 1px var(--kind058),0 0 6px var(--kind058);filter:brightness(1.22)}
+main[data-screen=battle] .duel-hand .playing.usable058:not(.kind-energy):not(.active) .art{background:radial-gradient(ellipse,var(--surface060),var(--art060));border-color:var(--kind058)}
+main[data-screen=battle] .duel-hand .playing.usable058:not(.kind-energy):not(.active) .kind058{color:var(--kind058)}
