@@ -14,3 +14,5 @@ main[data-screen=battle] .duel-board .cell .enemyart{line-height:1;margin:0;font
 main[data-screen=battle] .duel-board .cell small{line-height:1.05;margin:0;font-size:clamp(9px,2.3vw,12px);white-space:nowrap}
 .death054-ghost{position:absolute;inset:0;z-index:3;pointer-events:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;background:#25231e;border-radius:4px;overflow:hidden}
 @media(orientation:landscape) and (max-height:500px){main[data-screen=battle] .duel-board .grid{grid-auto-rows:42px}}
+
+.duel-board .cell{position:relative}.status056{position:absolute;right:3px;top:3px;font-size:12px;line-height:15px;width:17px;height:17px;border:1px solid #d4a35e;border-radius:50%;background:#382c20;color:#e6ae62;z-index:2}.status056.frost{top:auto;bottom:3px;color:#a5d6ff;border-color:#91bde4;background:#233344}.status-note056{color:#e6ae62;font-size:11px;line-height:1.2}

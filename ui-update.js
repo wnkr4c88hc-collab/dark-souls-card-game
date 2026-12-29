@@ -1,4 +1,4 @@
-/* Alpha 0.5.5 — interface and local-party improvements.
+/* Alpha 0.5.6 — interface and local-party improvements.
    Load after the existing engine; no game content or artwork is included. */
 (() => {
   "use strict";
@@ -138,7 +138,7 @@
     while (walker.nextNode()) {
       const n = walker.currentNode;
       if (n.nodeValue.includes("Alpha 0.4.1")) {
-        n.nodeValue = n.nodeValue.replaceAll("Alpha 0.4.1", "Alpha 0.5.5");
+        n.nodeValue = n.nodeValue.replaceAll("Alpha 0.4.1", "Alpha 0.5.6");
       }
     }
   }
@@ -269,22 +269,23 @@
   defend = function (...args) {
     if (pendingDamage || defeat) return;
     if(args[0]==='take' && !confirmedTake){const p=s.players[s.pending[0]],e=s.enemies[s.idx];if(!p||!e)return;if(e.handFirst||!p.hand.length||e.atk>=p.hand.length+p.deck.length){takeDialog();return;}}
-    const rollback = args[0]==='take' && !s.enemies[s.idx]?.handFirst ? {pending:[...s.pending],results:{...s.results},guard:s.guard,selected:[...s.selected],log:[...s.log],active:s.active,player:s.players[s.pending[0]],hand:[...s.players[s.pending[0]].hand],deck:[...s.players[s.pending[0]].deck],discard:[...s.players[s.pending[0]].discard],frost:s.players[s.pending[0]].frost} : null;
+    const rollback = args[0]==='take' && !s.enemies[s.idx]?.handFirst ? {pending:[...s.pending],results:{...s.results},guard:s.guard,selected:[...s.selected],log:[...s.log],active:s.active,player:s.players[s.pending[0]],hand:[...s.players[s.pending[0]].hand],deck:[...s.players[s.pending[0]].deck],discard:[...s.players[s.pending[0]].discard],frost:s.players[s.pending[0]].frost,stagger:s.players[s.pending[0]].stagger} : null;
+    const target=s.players[s.pending[0]], wasStagger=!!target?.stagger;
     const baseDamage = damage;
     damage = function (player, amount) {
       const n = Math.max(0, Math.floor(amount));
       if (n > 0 && player.hand.length && n < player.deck.length + player.hand.length) {
-        pendingDamage = { player, amount: n, rollback };
+        pendingDamage = { player, amount: n, rollback, newStagger: !wasStagger && !!player.stagger, push:s.enemies[s.idx]?.push };
         return false; // Engine has finished consuming defense costs; continuation is below.
       }
       return baseDamage(player, n);
     };
-    try { return baseDefend.apply(this, args); }
+    try { const result=baseDefend.apply(this, args); if(!pendingDamage && !defeat && target?.stagger && !wasStagger) window.combatFeedback048?.({source:"STAGGER",target:target.name,targetPos:target.pos,side:"player",amount:0,kind:"status"}); return result; }
     finally { damage = baseDamage; }
   };
   function damageDialog() {
     if (!pendingDamage || modal?.open) return;
-    const {player, amount, rollback} = pendingDamage;
+    const {player, amount, rollback, newStagger, push} = pendingDamage;
     const minHand = Math.max(0, amount - player.deck.length);
     const maxHand = Math.min(amount, player.hand.length);
     const chosen = new Set(player.hand.slice(0, minHand).map(c => c.id));
@@ -324,12 +325,14 @@
       closeModal();
       log("ダメージ：手札 " + chosen.size + " / 山札 " + remaining);
       window.combatFeedback048?.({source:s.enemies[s.idx]?.name,target:player.name,targetPos:player.pos,side:"player",amount,original:s.enemies[s.idx]?.atk,kind:"damage"});
+      if(newStagger) window.combatFeedback048?.({source:"STAGGER",target:player.name,targetPos:player.pos,side:"player",amount:0,kind:"status"});
+      if(push && !pushPlayer(player,push)){render();return;}
       if (s.pending.length) s.active = s.pending[0];
       else { s.phase = "resolved"; if (s.auto) advance(); }
       render();
     });
     d.append(h, copy, summary, list);
-    if(rollback){const cancel=document.createElement('button');cancel.textContent='キャンセル';cancel.onclick=()=>{const r=rollback;Object.assign(s,{pending:r.pending,results:r.results,guard:r.guard,selected:r.selected,log:r.log,active:r.active,phase:'defend'});Object.assign(r.player,{hand:r.hand,deck:r.deck,discard:r.discard,frost:r.frost});pendingDamage=null;closeModal();render();};d.append(cancel);}
+    if(rollback){const cancel=document.createElement('button');cancel.textContent='キャンセル';cancel.onclick=()=>{const r=rollback;Object.assign(s,{pending:r.pending,results:r.results,guard:r.guard,selected:r.selected,log:r.log,active:r.active,phase:'defend'});Object.assign(r.player,{hand:r.hand,deck:r.deck,discard:r.discard,frost:r.frost,stagger:r.stagger});pendingDamage=null;closeModal();render();};d.append(cancel);}
     d.append(ok);
     refresh(); d.showModal();
   }
@@ -424,3 +427,5 @@
 })();
 
 (()=>{const css=document.createElement('style');css.textContent='.ranged050{color:#a5d6ff;font-weight:bold;display:block;font-size:11px}.target050{outline:2px solid #91bde4!important;box-shadow:0 0 12px #91bde488!important}';document.head.append(css);const old=render;render=function(...args){let result=old.apply(this,args);if(!s)return result;let p=s.players[s.active];for(const el of app.querySelectorAll('[data-a]')){let a=el.dataset.a,c;if(/^card\d+$/.test(a))c=p.hand.find(x=>x.id===+a.slice(4));else if(/^buy\d+$/.test(a))c=s.shop.find(x=>x.id===+a.slice(3));else if(/^detail\d+$/.test(a))c=[...all(p),...s.pool].find(x=>x.id===+a.slice(6));if(isRanged(c)&&!el.querySelector('.ranged050')){let mark=document.createElement('span');mark.className='ranged050';mark.textContent='➶ 遠距離';mark.title='同じ縦列の味方・敵を越えて攻撃可能';mark.addEventListener('click',ev=>{ev.stopPropagation();alert(mark.title)});el.append(mark)}if(s.screen==='battle'&&s.phase==='player'&&s.action==='attack'&&isRanged(p.hand.find(x=>x.id===s.weapon))&&/^enemy\d+$/.test(a)){let e=s.enemies.find(x=>x.hp&&x.pos===+a.slice(5));if(e&&!reason(p,e))el.classList.add('target050')}}return result};})();
+
+app.addEventListener("click",event=>{const badge=event.target.closest("[data-status056]");if(!badge)return;event.preventDefault();event.stopImmediatePropagation();const info=statusTypes056[badge.dataset.status056];if(info)alert(info.label+"："+info.description);},true);
