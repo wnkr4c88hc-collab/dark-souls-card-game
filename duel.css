@@ -65,3 +65,15 @@ main[data-screen="edit"] .deckrow069,main[data-screen="shop"] .deckrow069{displa
 
 /* 073: independent status strip, no overlap with weakness */
 .duel-board .cell .status-group073{display:flex;gap:2px;align-items:center;justify-content:center;position:absolute;bottom:2px;left:2px;right:2px;pointer-events:none;z-index:3}.duel-board .cell .status-group073 .status056{position:static;flex:none;width:14px;height:14px;line-height:12px;font-size:10px;pointer-events:auto}.duel-board .cell:has(.status-group073){padding-bottom:17px!important}.duel-board .cell:has(.weakness-tag){padding-top:12px!important}.duel-board .cell .weakness-tag{top:2px;right:3px;font-size:9px}
+
+/* 074: fixed in-flow enemy metadata, independent of HP and name. */
+main[data-screen=battle] .duel-board .grid:first-child{grid-auto-rows:clamp(64px,7.5dvh,68px)}
+main[data-screen=battle] .duel-board .cell:has(.enemy-meta074){display:grid;grid-template-rows:12px 15px 11px 15px;align-content:center;justify-items:center;gap:1px;padding:2px!important;overflow:hidden}
+main[data-screen=battle] .duel-board .cell:has(.enemy-meta074) .cardname{max-width:100%;font-size:clamp(9px,2.5vw,12px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:12px}
+main[data-screen=battle] .duel-board .cell:has(.enemy-meta074) .enemyart{font-size:15px;line-height:15px}
+main[data-screen=battle] .duel-board .cell:has(.enemy-meta074) small{font-size:clamp(9px,2.3vw,11px);line-height:11px}
+main[data-screen=battle] .enemy-meta074{display:flex;align-items:center;justify-content:space-between;gap:2px;width:100%;min-width:0;height:15px;box-sizing:border-box;line-height:1}
+main[data-screen=battle] .enemy-meta074 .weakness-tag{position:static;margin:0;font-size:9px;flex:0 0 auto;white-space:nowrap}
+main[data-screen=battle] .enemy-meta074 .status-group073{position:static;display:flex;flex:0 1 auto;gap:1px;margin-left:auto;justify-content:flex-end;align-items:center;pointer-events:none}
+main[data-screen=battle] .enemy-meta074 .status056{position:static;box-sizing:border-box;width:13px;height:13px;line-height:11px;font-size:9px;flex:none;pointer-events:auto}
+@media(max-width:390px){main[data-screen=battle] .enemy-meta074 .weakness-tag{font-size:8px}main[data-screen=battle] .enemy-meta074 .status056{width:11px;height:11px;line-height:9px;font-size:8px}}
