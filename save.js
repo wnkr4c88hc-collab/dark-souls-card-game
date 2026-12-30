@@ -1,4 +1,4 @@
-/* Alpha 0.7.3: one local campaign slot; never save debug or unfinished damage. */
+/* Alpha 0.7.4: one local campaign slot; never save debug or unfinished damage. */
 (()=>{
  const key='dark-souls-campaign-v1';
  const screens=['formation','map','battle','victory','bonfire','shop','edit','inventory','win','over'];
@@ -17,7 +17,7 @@
  const old=title;title=function(...args){const r=old.apply(this,args);app.querySelector('[data-a="debug072"]')?.insertAdjacentHTML('beforebegin',btn('CARD LIST','catalog071'));return r;};
  const entries=new Map();function add(c,group,pending=false){entries.set(c.n,{...c,group,pending});}
  for(const c of gear066)add(c,'初期装備',!!c.debugOnly);
- for(const n of ['魔術','回避'])add({n,t:n==='魔術'?'atk':'dodge'},'初期装備');
+ for(const [n,t] of starter074.flat())add({n,t},t==='st'?'エナジー':'初期装備');
  for(const [list,group] of [[catalog618,'通常戦利品'],[catalog620,'レア戦利品']])for(const d of list){let c=gear066.find(x=>x.n===d.n);add(c||{n:d.n,t:'item'},group,!c||!!c.debugOnly||!!d.pending?.length);}
  for(const c of stamina)add(c,'エナジー');add({n:'人間性の残骸',t:'remnant'},'アイテム');
  const esc=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
