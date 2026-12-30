@@ -46,3 +46,10 @@ main[data-screen=battle] .duel-hand .playing.usable058:not(.kind-energy):not(.ac
 main[data-screen=battle] .duel-hand .playing.usable058:not(.kind-energy):not(.active) .art{background:radial-gradient(ellipse,var(--surface060),var(--art060));border-color:var(--kind058)}
 main[data-screen=battle] .duel-hand .playing.usable058:not(.kind-energy):not(.active) .kind058{color:var(--kind058)}
 .energy-sign065{display:block;box-sizing:border-box;min-height:25px;line-height:19px;padding:3px 5px;margin:3px 0;color:#c7bba3;background:#29251d;border:1px solid #63543c;border-radius:3px;font-size:11px;text-align:center;font-weight:600}.energy-sign065.energy-ready065{color:#ffe6a0;background:#514022;border-color:#e4bf68;box-shadow:inset 0 0 8px #d7a84c55,0 0 7px #caa45a55}.energy-confirm065{border-color:#e4bf68!important;background:#65512b!important;color:#fff0c9!important;box-shadow:0 0 8px #caa45a77}
+/* Deck editor: readable per-action stamina requirements, without affecting battle layout. */
+[data-screen="edit"] .editrow>span:first-child{flex:1;min-width:0}
+.deckcost-list{display:grid;gap:4px;margin:6px 0 2px}
+.deckcost-line{display:flex;flex-wrap:wrap;gap:3px 8px;align-items:center;font-size:11px;line-height:1.45;border-top:1px solid #5a5040;padding-top:3px}
+.deckcost-mode{color:#e5d5b4;font-weight:600;white-space:nowrap}
+.deckcost-need{display:flex;flex-wrap:wrap;gap:3px;color:#d5c8ad;align-items:center}
+.deckcost-chip{background:#383229;border:1px solid #655842;border-radius:3px;padding:0 4px;white-space:nowrap}
