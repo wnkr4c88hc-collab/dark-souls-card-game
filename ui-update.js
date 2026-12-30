@@ -138,7 +138,7 @@
     while (walker.nextNode()) {
       const n = walker.currentNode;
       if (n.nodeValue.includes("Alpha 0.4.1")) {
-        n.nodeValue = n.nodeValue.replaceAll("Alpha 0.4.1", "Alpha 0.6.23");
+        n.nodeValue = n.nodeValue.replaceAll("Alpha 0.4.1", "Alpha 0.7.0");
       }
     }
   }
@@ -233,6 +233,7 @@
   // Damage allocation pauses an incoming attack at the existing damage boundary.
   // Zero damage and unavoidable defeat retain the engine's original behavior.
   let pendingDamage = null, defeat = false, modal = null;
+  window.saveBlocked0700 = () => !!pendingDamage;
   function openModal(className) {
     modal?.remove();
     const d = document.createElement("dialog");

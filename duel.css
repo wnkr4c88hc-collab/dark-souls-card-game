@@ -90,5 +90,5 @@ main[data-screen=battle] .duel-hand .playing.rare620{border:2px solid #d4ae59;bo
 
 .rewarddeck621:not(:disabled){cursor:pointer;box-shadow:4px 4px #514633,8px 8px #30291e,0 0 16px #b99a6255}.rewardcard621.steady622{animation:none}.rewarddetail622{max-width:min(92vw,440px);overflow:auto}.rewarddetail622 .deckrow069{text-align:left}
 
-/* 0.6.23: inline reward details, shared deck/shop rows */
+/* 0.7.0: inline reward details, shared deck/shop rows */
 .rewardgrid621{grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));align-items:stretch}.rewardgrid621 .rewardcard621{padding:8px;justify-content:flex-start}.rewardgrid621 .back621{justify-content:center}.rewardgrid621 .rewardinfo623{width:100%;box-sizing:border-box;margin:0;text-align:left;font-weight:normal}.rewardinfo623 .deckcost-line{grid-template-columns:23px 58px minmax(0,1fr);gap:4px}.rewardinfo623>small{white-space:normal;overflow-wrap:anywhere;line-height:1.5}.rewardinfo623 .deckcost-list{opacity:1}.rewardcard621.opened621{cursor:default}
