@@ -59,3 +59,4 @@ main[data-screen="edit"] .deckrow069,main[data-screen="shop"] .deckrow069{displa
 
 /* Shop shares the deck editor's action and stamina layout. */
 .shopbank070{color:#e3c58a;padding:6px 0}.shopbank070 b{font-size:20px}.shopprice070{color:#e3c58a;font-weight:bold;white-space:nowrap}.shopfoot070{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:7px;border-top:1px solid #514737;padding-top:5px}.shopfoot070 small{color:#cbb68c}.shopbuy070{min-width:76px}.shopsold070 .shopprice070,.shopsold070 .shopfoot070 small{color:#aaa398}.shopsold070 .deckcost-list{opacity:.75}.shoprow070 .deckname069 b{overflow-wrap:anywhere}.shoprow070 .deckhead069{flex-wrap:wrap}
+.area071{outline:2px solid #e5a66a!important;box-shadow:inset 0 0 12px #d68a4655!important}.status056.poison{color:#a6d68d;background:#30462a}.status056.bleed{color:#ff9a89;background:#572b26}
