@@ -1,4 +1,4 @@
-/* Alpha 0.7.4: one local campaign slot; never save debug or unfinished damage. */
+/* Alpha 0.7.5: one local campaign slot; never save debug or unfinished damage. */
 (()=>{
  const key='dark-souls-campaign-v1';
  const screens=['formation','map','battle','victory','bonfire','shop','edit','inventory','win','over'];
