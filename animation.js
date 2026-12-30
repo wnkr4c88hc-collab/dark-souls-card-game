@@ -36,3 +36,5 @@ if(now.screen==='shop')app.querySelectorAll('.editrow button').forEach(b=>{if(b.
 // Block repeat inputs only while visual transactions are playing. Scroll remains available.
 document.addEventListener('click',e=>{if(performance.now()<until&&e.target.closest('#app,dialog')){e.preventDefault();e.stopImmediatePropagation()}},true);
 })();
+
+(()=>{const prev=render;render=function(...args){let r=prev.apply(this,args);if(s?.debug072){let d=document.createElement('div');d.className='debugbar072';d.innerHTML='DEBUG MODE '+btn('再戦','debugReset072')+btn('設定','debugMenu072');app.prepend(d);}return r;};})();
