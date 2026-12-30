@@ -77,3 +77,10 @@ main[data-screen=battle] .enemy-meta074 .weakness-tag{position:static;margin:0;f
 main[data-screen=battle] .enemy-meta074 .status-group073{position:static;display:flex;flex:0 1 auto;gap:1px;margin-left:auto;justify-content:flex-end;align-items:center;pointer-events:none}
 main[data-screen=battle] .enemy-meta074 .status056{position:static;box-sizing:border-box;width:13px;height:13px;line-height:11px;font-size:9px;flex:none;pointer-events:auto}
 @media(max-width:390px){main[data-screen=battle] .enemy-meta074 .weakness-tag{font-size:8px}main[data-screen=battle] .enemy-meta074 .status056{width:11px;height:11px;line-height:9px;font-size:8px}}
+/* 0.6.16: enchantment UI, independent of combat calculations */
+.enchant-purple{--enchant616:#d4a5ff}.enchant-orange{--enchant616:#ffb36b}.enchant-green{--enchant616:#9ee3a0}.enchant-pink{--enchant616:#ffa6d9}
+main[data-screen=battle] .playing.enchanted616{border-color:var(--enchant616)!important;box-shadow:inset 0 0 0 1px var(--enchant616),0 0 7px var(--enchant616)!important;background:linear-gradient(145deg,#35303a,#211d25)!important}
+main[data-screen=battle] .playing.enchanted616 .art{color:var(--enchant616);border-color:var(--enchant616)!important}
+.buff616{display:inline-block;color:var(--buff616,#e4c78c)!important;font-weight:bold;font-size:clamp(9px,2.4vw,12px);line-height:1.15;white-space:nowrap}
+.playing .buff616{width:100%;text-align:center}
+.cell .buff616{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis}
