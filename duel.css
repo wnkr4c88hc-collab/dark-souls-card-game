@@ -90,5 +90,6 @@ main[data-screen=battle] .duel-hand .playing.rare620{border:2px solid #d4ae59;bo
 
 .rewarddeck621:not(:disabled){cursor:pointer;box-shadow:4px 4px #514633,8px 8px #30291e,0 0 16px #b99a6255}.rewardcard621.steady622{animation:none}.rewarddetail622{max-width:min(92vw,440px);overflow:auto}.rewarddetail622 .deckrow069{text-align:left}
 
-/* 0.7.0: inline reward details, shared deck/shop rows */
+/* 0.7.1: inline reward details, shared deck/shop rows */
 .rewardgrid621{grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));align-items:stretch}.rewardgrid621 .rewardcard621{padding:8px;justify-content:flex-start}.rewardgrid621 .back621{justify-content:center}.rewardgrid621 .rewardinfo623{width:100%;box-sizing:border-box;margin:0;text-align:left;font-weight:normal}.rewardinfo623 .deckcost-line{grid-template-columns:23px 58px minmax(0,1fr);gap:4px}.rewardinfo623>small{white-space:normal;overflow-wrap:anywhere;line-height:1.5}.rewardinfo623 .deckcost-list{opacity:1}.rewardcard621.opened621{cursor:default}
+.catalogFilters071{display:flex;flex-wrap:wrap;gap:8px}.catalogFilters071 input{width:100%;min-width:0;padding:10px;background:#25231e;color:#dac7a5;border:1px solid #85765b}.catalogFilters071 select{flex:1;min-width:0}#catalogRows071{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:8px}.catalogCard071{min-width:0;overflow-wrap:anywhere}.catalogCard071 h3{margin:4px 0}.catalogPending071{color:#e3b47c;display:block}.catalogCard071.rare621{border:1px solid #c8a457}
