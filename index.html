@@ -4,22 +4,22 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#151512">
+  <title>Card Adventure — Alpha 0.7.6</title>
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="style.css?v=0750-bonfire">
-  <title>Card Adventure — Alpha 0.7.5</title>
-<link rel="stylesheet" href="duel.css?v=0750-bonfire">
+  <link rel="stylesheet" href="style.css?v=0760">
+  <link rel="stylesheet" href="duel.css?v=0760">
 </head>
 <body>
   <main id="app"></main>
-
-  <script src="game.js?v=0750-bonfire"></script>
-  <script src="ui-update.js?v=0750-bonfire"></script>
-  <script src="duel.js?v=0750-bonfire"></script>
-  <script src="animation.js?v=0750-bonfire"></script>
-  <script src="save.js?v=0750-bonfire"></script>
+  <script src="game.js?v=0760"></script>
+  <script src="ui-update.js?v=0760"></script>
+  <script src="duel.js?v=0760"></script>
+  <script src="animation.js?v=0760"></script>
+  <script src="save.js?v=0760"></script>
+  <script src="reward-choice.js?v=0760"></script>
   <script>
-    if ("serviceWorker" in navigator && location.protocol === "https:") {
-      navigator.serviceWorker.register("./sw.js?v=0750-bonfire").catch(console.warn);
+    if ('serviceWorker' in navigator && location.protocol === 'https:') {
+      navigator.serviceWorker.register('./sw.js?v=0760').catch(console.warn);
     }
   </script>
 </body>

@@ -1,17 +1,16 @@
-const CACHE = "card-adventure-alpha-0750-bonfire";
-const ASSETS = ["./", "./index.html", "./style.css?v=0750-bonfire", "./game.js?v=0750-bonfire", "./ui-update.js?v=0750-bonfire", "./manifest.webmanifest", "./duel.css?v=0750-bonfire", "./duel.js?v=0750-bonfire", "./animation.js?v=0750-bonfire", "./save.js?v=0750-bonfire"];
-self.addEventListener("install", event => {
-  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(ASSETS)).then(() => self.skipWaiting()));
+const cacheName = 'card-adventure-alpha-0760';
+const resources = ['./','./index.html','./manifest.webmanifest',
+  ...['style.css','duel.css','game.js','ui-update.js','duel.js','animation.js','save.js','reward-choice.js'].map(name => './'+name+'?v=0760')];
+self.addEventListener('install', e => {
+  e.waitUntil(caches.open(cacheName).then(cache => cache.addAll(resources)).then(()=>self.skipWaiting()));
 });
-self.addEventListener("activate", event => {
-  event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key !== CACHE && /^card-adventure-alpha-/.test(key)).map(key => caches.delete(key)))).then(() => self.clients.claim()));
+self.addEventListener('activate', e => {
+  e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==cacheName&&k.startsWith('card-adventure-alpha-')).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));
 });
-self.addEventListener("fetch", event => {
-  if (event.request.method !== "GET" || new URL(event.request.url).origin !== location.origin) return;
-  event.respondWith(fetch(event.request).catch(async () => {
-    const cached = await caches.match(event.request);
-    if (cached) return cached;
-    if (event.request.mode === "navigate") return (await caches.match("./index.html")) || Response.error();
-    return Response.error();
+self.addEventListener('fetch', e => {
+  if(e.request.method!=='GET'||new URL(e.request.url).origin!==location.origin)return;
+  e.respondWith(fetch(e.request).catch(async()=>{
+    const cache = await caches.open(cacheName);
+    return await cache.match(e.request) || (e.request.mode==='navigate' && await cache.match('./index.html')) || Response.error();
   }));
 });
