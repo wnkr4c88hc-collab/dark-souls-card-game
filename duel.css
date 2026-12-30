@@ -62,3 +62,6 @@ main[data-screen="edit"] .deckrow069,main[data-screen="shop"] .deckrow069{displa
 .area071{outline:2px solid #e5a66a!important;box-shadow:inset 0 0 12px #d68a4655!important}.status056.poison{color:#a6d68d;background:#30462a}.status056.bleed{color:#ff9a89;background:#572b26}
 
 .debugbar072{display:flex;align-items:center;justify-content:center;gap:6px;color:#e3c58a;font-size:11px;background:#383229;padding:3px}.debugbar072 button{padding:3px 8px;min-height:24px;font-size:11px}
+
+/* 073: independent status strip, no overlap with weakness */
+.duel-board .cell .status-group073{display:flex;gap:2px;align-items:center;justify-content:center;position:absolute;bottom:2px;left:2px;right:2px;pointer-events:none;z-index:3}.duel-board .cell .status-group073 .status056{position:static;flex:none;width:14px;height:14px;line-height:12px;font-size:10px;pointer-events:auto}.duel-board .cell:has(.status-group073){padding-bottom:17px!important}.duel-board .cell:has(.weakness-tag){padding-top:12px!important}.duel-board .cell .weakness-tag{top:2px;right:3px;font-size:9px}
