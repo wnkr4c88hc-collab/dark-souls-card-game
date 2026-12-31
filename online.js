@@ -85,11 +85,15 @@ export function createLobbyApi(sdk, db, uid, generate = randomCode) {
     leave:where=>sdk.remove(where.slot==='0'?roomRef(where.code):seatRef(where.code,where.slot))};
 }
 
+export function shouldEnterJourney(room,connected,startInFlight,returning,manual=false){
+ return room?.phase==='started'&&connected&&!startInFlight&&(!returning||manual);
+}
 async function boot(){
   const $=id=>document.getElementById(id);
   const els=Object.fromEntries(['connection','connection-text','menu','room','nickname','code','create','join','retry','count','room-title','room-code','copy','seats','leave','message','setup','mission-map','map-note','roles','ready','start','start-note','started','summary'].map(k=>[k,$(k)]));
   let connected=false,busy=false,api=null,user=null,db=null,sdk=null,current=null,room=null;
-  let unsubscribe=null,disconnectHandle=null,epoch=0,presenceEpoch=0,serverOffset=0,restored=false,startInFlight=false;
+  let unsubscribe=null,disconnectHandle=null,epoch=0,presenceEpoch=0,serverOffset=0,restored=false,startInFlight=false,entering=false;
+  let returning=new URLSearchParams(location.search).get("from")==="campaign";
   const say=text=>{els.message.textContent=text;};
   const status=(state,text)=>{els.connection.dataset.state=state;els['connection-text'].textContent=text;};
   const save=p=>{try{p?sessionStorage.setItem(SESSION,JSON.stringify(p)):sessionStorage.removeItem(SESSION);}catch{}};
@@ -97,12 +101,12 @@ async function boot(){
   const controls=()=>{
     const disabled=!connected||busy||!api||!!current;
     els.create.disabled=disabled;els.join.disabled=disabled;els.nickname.disabled=busy;els.code.disabled=busy;
-    els.leave.disabled=!connected||busy||!current;renderSetup();
+    els.leave.disabled=!connected||busy||!current||entering;renderSetup();
   };
   const showMenu=()=>{els.room.hidden=true;els.menu.hidden=false;controls();};
   function clearRoom(message){
     epoch++;presenceEpoch++;unsubscribe?.();unsubscribe=null;disconnectHandle=null;
-    current=null;room=null;save(null);showMenu();if(message)say(message);
+    current=null;room=null;entering=false;returning=false;save(null);showMenu();if(message)say(message);
   }
   const expired=()=>!!room&&Number(room.createdAt)+TTL<=Date.now()+serverOffset;
   function renderSetup(){
@@ -110,10 +114,13 @@ async function boot(){
     const me=room.seats?.[current.slot];
     if(!me){els.setup.hidden=true;els.started.hidden=true;return;}
     const host=current.slot==='0';
-    const locked=room.phase!=='waiting'&&!startInFlight;
-    els.setup.hidden=locked;els.started.hidden=!locked;
+    const locked=room.phase==='started';
+    els.setup.hidden=locked;
+    els.started.hidden=!locked||!returning||entering;
     if(locked){
-      els.summary.textContent='マップ '+room.map+' ／ '+(ROLES[me.role]||'未選択');
+      if(returning&&!entering)els.summary.textContent='マップ '+room.map+' ／ '+(ROLES[me.role]||'未選択');
+      else say('ゲーム画面へ移動中…');
+      if(shouldEnterJourney(room,connected,startInFlight,returning)&&!expired())void openJourney();
       return;
     }
     const usable=connected&&!busy&&!expired()&&me.online===true;
@@ -160,14 +167,14 @@ async function boot(){
     controls();
   }
   async function presence(){
-    if(!connected||!current)return;
+    if(!connected||!current||entering)return;
     const mark=++presenceEpoch, where={...current},myEpoch=epoch;
-    const valid=()=>connected&&current&&myEpoch===epoch&&mark===presenceEpoch;
+    const valid=()=>connected&&current&&!entering&&myEpoch===epoch&&mark===presenceEpoch;
     try{
       const re=api.onlineRef(where.code,where.slot);
       const hook=sdk.onDisconnect(re);
       await hook.set(false);
-      if(!valid())return;
+      if(!valid()){await hook.cancel().catch(()=>{});return;}
       disconnectHandle=hook;
       await sdk.set(re,true);
     }catch(e){if(valid())say('参加状態を更新できません。再接続をお待ちください。');}
@@ -181,7 +188,7 @@ async function boot(){
       const data=snap.val();
       if(!data||memberSlot(data,user.uid)!==where.slot){clearRoom('ルームが終了しました。');return;}
       const wasStarted=room?.phase==='started';room=data;renderRoom();
-      if(!wasStarted&&room.phase==='started'&&!startInFlight)say('ゲーム開始設定が同期されました！');
+      if(!wasStarted&&room.phase==='started'&&!startInFlight&&!entering)say('ゲーム開始設定が同期されました！');
       if(expired()){say('有効期限が過ぎました。退出して新しいルームを作成してください。');}
     },()=>{
       if(epoch===myEpoch)clearRoom('ルームが終了したか、参加権限が失われました。');
@@ -200,8 +207,8 @@ async function boot(){
   els.start.onclick=()=>waitAction(async()=>{if(!current||!allReady(room))return;startInFlight=true;try{await api.start({...current});say('ゲーム開始設定が同期されました！');}finally{startInFlight=false;}},'参加状況が変わりました。全員の準備完了を確認してください。');
   els.code.addEventListener('input',()=>{els.code.value=els.code.value.replace(/[^0-9]/g,'').slice(0,6);});
   const name=()=>els.nickname.value.trim();
-  els.create.onclick=()=>waitAction(async()=>{const where=await api.create(name());activate(where);say('ルームコードを共有しましょう。');});
-  els.join.onclick=()=>waitAction(async()=>{const where=await api.join(els.code.value,name());activate(where);say('ルームに参加しました。');});
+  els.create.onclick=()=>waitAction(async()=>{const where=await api.create(name());returning=false;activate(where);say('ルームコードを共有しましょう。');});
+  els.join.onclick=()=>waitAction(async()=>{const where=await api.join(els.code.value,name());returning=false;activate(where);say('ルームに参加しました。');});
   els.leave.onclick=()=>{
     if(!current||busy||!connected)return;
     if(current.slot==='0'&&!confirm('ルームを終了しますか？ 全員が退出します。'))return;
@@ -218,7 +225,18 @@ async function boot(){
     catch{say('コピーできない場合は、表示された6桁を手入力してください。');}
   };
   els.retry.onclick=()=>location.reload();
-  $('journey').onclick=async()=>{if(!current||room?.phase!=='started')return; $('journey').disabled=true;try{++presenceEpoch;await disconnectHandle?.cancel();}catch{}location.assign('./campaign-link.html?room='+current.code);};
+  async function openJourney(manual=false){
+    if(entering||!current||expired()||!shouldEnterJourney(room,connected,startInFlight,returning,manual))return;
+    entering=true;const code=current.code,mark=epoch;
+    ++presenceEpoch;els.setup.hidden=true;els.started.hidden=true;els.leave.disabled=true;
+    say('ゲーム画面へ移動中…');
+    try{
+      // A slow/disconnected network cannot hold navigation indefinitely.
+      await Promise.race([disconnectHandle?.cancel()||Promise.resolve(),new Promise(resolve=>setTimeout(resolve,1500))]);
+    }catch{}
+    if(current?.code===code&&epoch===mark)location.replace('./campaign-link.html?room='+code);
+  }
+  $('journey').onclick=()=>void openJourney(true);
   try{
     status('loading','Firebaseに接続中…');
     const [core,authSdk,databaseSdk]=await Promise.all([

@@ -9,13 +9,15 @@ const CONFIG={
 };
 const slots=['0','1','2','3'];
 export const roster=room=>slots.filter(slot=>room.seats?.[slot]).map(slot=>({slot,role:room.seats[slot].role}));
-export const tally=(votes,party)=>{
- const valid=party.map(p=>votes[p.slot]).filter(Number.isInteger);
- if(valid.length!==party.length)return null;
+export function voteOutcome(votes,party){
+ if(!party.length)return {status:'waiting',route:null};
+ const valid=party.map(p=>votes[p.slot]).filter(v=>Number.isInteger(v)&&v>=1&&v<=7);
+ if(valid.length!==party.length)return {status:'waiting',route:null};
  const counts=new Map();for(const v of valid)counts.set(v,(counts.get(v)||0)+1);
  const max=Math.max(...counts.values()),tied=[...counts].filter(([,n])=>n===max).map(([v])=>v);
- return tied.includes(votes['0'])?votes['0']:Math.min(...tied);
-};
+ return tied.length===1?{status:'decided',route:tied[0]}:{status:'tied',route:null};
+}
+export const tally=(votes,party)=>voteOutcome(votes,party).route;
 // The map nodes are SVG groups, not HTML buttons. Once the votes are
 // finalized, call the installed engine's encounter entry point directly.
 export function enterVotedRoute(chosen,engine){
@@ -31,10 +33,11 @@ const fields=['action','selected','weapon','guard','mode063','guardMode064','ite
 export const emptyEditor=()=>({action:'',selected:[],weapon:null,guard:null,mode063:0,guardMode064:0,itemMode615:0,notice:''});
 export const readEditor=state=>({...emptyEditor(),...pick(state,fields)});
 export const sceneKey=state=>[state.screen,state.node??'-',state.round??'-',state.phase??'-',state.idx??'-',state.pending?.[0]??'-'].join('/');
+export const voteScene=(state,round)=>sceneKey(state)+(state.screen==='map'?'/vote/'+round:'');
 const counts=n=>Array.from({length:n},()=>({}));
-export function publicView(state,room,party,revision,votes,formationDone,acks,layoutRev=0){
+export function publicView(state,room,party,revision,votes,formationDone,acks,layoutRev=0,voteRound=0){
  return {epoch:room.createdAt,revision,layoutRev,screen:state.screen,map:state.map,
-  scene:sceneKey(state),votes:{...votes},formationDone:{...formationDone},acks:{...acks},
+  scene:voteScene(state,voteRound),voteRound,votes:{...votes},formationDone:{...formationDone},acks:{...acks},
   players:party.map((m,i)=>({slot:m.slot,role:m.role,pos:state.players[i].pos,
     deckCount:state.players[i].deck.length,handCount:state.players[i].hand.length,discardCount:state.players[i].discard.length}))};
 }
@@ -94,7 +97,7 @@ async function boot(){
  if(me<0||room?.phase!=='started'||party.length<2||new Set(party.map(p=>p.role)).size!==party.length)throw Error('開始済みルームが見つかりません。');
  const mySlot=party[me].slot,host=mySlot==='0';
  const base=dbapi.ref(db,'campaign088/'+code+'/'+String(room.createdAt)),ref=path=>dbapi.child(base,path);
- let latest=null,privateView=null,revision=0,layoutRev=0,votes={},formationDone={},acks={},editors={},seatRev={},notes={},prompts={};
+ let latest=null,privateView=null,revision=0,layoutRev=0,voteRound=0,votes={},formationDone={},acks={},editors={},seatRev={},notes={},prompts={};
  let busy=false,connected=false,ended=false,bypass=false,pending=null,processing=Promise.resolve(),readyHost=false;
  let modalOwner=null,stable=null,result=null,publishedScene='';
  const modal=()=>document.querySelector('dialog[open].ui-dialog:not(.ui-discard)');
@@ -212,11 +215,11 @@ async function boot(){
    waiting:locked,prompt:prompts[slot]||null,note:notes[slot]||'',result};
  }
  async function publish(){
-  const projection=publicView(s,room,party,revision,votes,formationDone,acks,layoutRev);
+  const projection=publicView(s,room,party,revision,votes,formationDone,acks,layoutRev,voteRound);
   const d=captureDialog();
   // A pending modal is an in-memory engine continuation. Persist only the
   // last completed engine state; a refresh safely returns to that boundary.
-  if((!d||result==='defeat')&&!window.saveBlocked0700?.())stable=JSON.stringify({state:s,uid,votes,formationDone,editors,seatRev,layoutRev,result,revision});
+  if((!d||result==='defeat')&&!window.saveBlocked0700?.())stable=JSON.stringify({state:s,uid,votes,formationDone,editors,seatRev,layoutRev,voteRound,result,revision});
   const views=Object.fromEntries(party.map(m=>[m.slot,JSON.stringify(buildView(m.slot,projection,d))]));
   await dbapi.set(ref('state'),{revision,public:JSON.stringify(projection),checkpoint:stable,views});
   latest=projection;privateView=JSON.parse(views[mySlot]);publishedScene=stateScene();
@@ -242,14 +245,22 @@ async function boot(){
     }else if(c.type==='ready'&&c.revision>=layoutRev&&s.screen==='formation'){
      formationDone[slot]=Boolean(c.value);
      if(party.every(m=>formationDone[m.slot]))engineClick('formdone',0,'0');
-    }else if(c.type==='vote'&&s.screen==='map'&&accessible(c.value)&&!s.cleared.includes(c.value)){
-     votes[slot]=c.value;
-     const chosen=tally(votes,party);
-     if(chosen!==null){
-      s.active=0;setEditor('0');s.auto=false;
-      const entered=enterVotedRoute(chosen,{getScreen:()=>s.screen,enter:n=>encounter(n),draw:()=>render()});
-      votes={};
-      if(!entered)for(const m of party)notes[m.slot]='この探索先へ進めませんでした。もう一度投票してください。';
+    }else if(c.type==='vote'&&s.screen==='map'){
+     if(c.scene!==voteScene(s,voteRound)){
+      notes[slot]='投票ラウンドが更新されました。再投票してください。';
+     }else if(accessible(c.value)&&!s.cleared.includes(c.value)){
+      votes[slot]=c.value;
+      const outcome=voteOutcome(votes,party);
+      if(outcome.status==='tied'){
+       votes={};voteRound++;
+       for(const m of party)notes[m.slot]='同票のため再投票してください。';
+      }else if(outcome.status==='decided'){
+       s.active=0;setEditor('0');s.auto=false;
+       const entered=enterVotedRoute(outcome.route,{getScreen:()=>s.screen,enter:n=>encounter(n),draw:()=>render()});
+       votes={};voteRound++;
+       if(!entered)for(const m of party)notes[m.slot]='この探索先へ進めませんでした。もう一度投票してください。';
+       else for(const m of party)notes[m.slot]='';
+      }
      }
     }else if(c.type==='dialog'&&d&&modalOwner===slot&&c.revision===revision){
      // Preserve the original modal continuation and ownership.
@@ -313,7 +324,7 @@ async function boot(){
   const stored=(await dbapi.get(ref('state'))).val();
   if(stored){
    const previous=JSON.parse(stored.checkpoint),previousPublic=JSON.parse(stored.public);
-   s=previous.state;uid=previous.uid;votes=previous.votes||{};formationDone=previous.formationDone||{};editors=previous.editors||{};seatRev=previous.seatRev||{};acks=previousPublic.acks||{};revision=stored.revision+1;layoutRev=previous.layoutRev||0;result=previous.result||null;
+   s=previous.state;uid=previous.uid;votes=previous.votes||{};formationDone=previous.formationDone||{};editors=previous.editors||{};seatRev=previous.seatRev||{};acks=previousPublic.acks||{};revision=stored.revision+1;layoutRev=previous.layoutRev||0;voteRound=previous.voteRound||0;result=previous.result||null;
    // No asynchronous continuation survives reload; resume at last completed boundary.
    if(s.phase==='evaded')s.phase='resolved';
    if(previous.revision!==stored.revision)for(const m of party)notes[m.slot]='ホストが再接続しました。未確定の操作はやり直してください。';
