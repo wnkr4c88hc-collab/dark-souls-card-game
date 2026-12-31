@@ -1,4 +1,4 @@
-/* Original room and presence client. Includes original route voting and a standalone movement-sync test grid; no campaign data. */
+/* Original room and presence client. Includes original route voting, encounter preview, and standalone movement-sync test grid; no campaign data. */
 const CONFIG = {
   apiKey: "AIzaSyA7CF6xLnZgezjaYTNuPVjK2GEAHD_qa_U",
   authDomain: "dark-souls-card-game-a53f9.firebaseapp.com",
@@ -7,9 +7,9 @@ const CONFIG = {
   appId: "1:30924627026:web:90fece39e533323e1e938b"
 };
 const SDK = "https://www.gstatic.com/firebasejs/13.5.1/";
-const PATH = "lobbies080";
+const PATH = "lobbies081";
 const TTL = 4 * 60 * 60 * 1000;
-const SESSION = "card-adventure-lobby-080";
+const SESSION = "card-adventure-lobby-081";
 const SLOT_IDS = ["0","1","2","3"];
 export const SPAWN = Object.freeze([0,3,12,15]);
 const GRID = 4;
@@ -29,6 +29,29 @@ export const allReady = room => {
 };
 export const mapUnlocked = room => room?.phase==='waiting' && SLOT_IDS.every(i=>!room.seats?.[i]?.ready);
 export const ROUTES = Object.freeze({1:'森の小径',2:'古い橋',3:'石の回廊'});
+// Original placeholder encounters. Only the level appears before a route is selected.
+export const ENCOUNTERS = Object.freeze([
+  {level:1,enemies:[{name:'灰色の番犬',hp:5}]},
+  {level:1,enemies:[{name:'朽木の歩哨',hp:6}]},
+  {level:1,enemies:[{name:'岩角虫',hp:4},{name:'岩角虫',hp:4}]},
+  {level:2,enemies:[{name:'霧の狩人',hp:8},{name:'灰色の番犬',hp:5}]},
+  {level:2,enemies:[{name:'鉄面の護り手',hp:11}]},
+  {level:2,enemies:[{name:'石喰いの獣',hp:7},{name:'朽木の歩哨',hp:6}]},
+  {level:3,enemies:[{name:'黒晶の巨獣',hp:16}]},
+  {level:3,enemies:[{name:'鉄面の護り手',hp:11},{name:'霧の狩人',hp:8}]},
+  {level:3,enemies:[{name:'石喰いの獣',hp:7},{name:'岩角虫',hp:4},{name:'霧の狩人',hp:8}]},
+]);
+export function validEncounterPack(pack){
+  return Number.isInteger(pack)&&pack>=111&&pack<=999&&pack%100>=11&&pack%10>=1;
+}
+export function makeEncounterPack(random=()=>crypto.getRandomValues(new Uint32Array(1))[0]/4294967296){
+  return [100,10,1].map(scale=>scale*(1+Math.floor(random()*9))).reduce((sum,n)=>sum+n,0);
+}
+export function encounterFor(room,route){
+  if(!validEncounterPack(room?.encounters)||!Number.isInteger(route)||route<1||route>3)return null;
+  const id=Math.floor(room.encounters/[100,10,1][route-1])%10;
+  return {id,...ENCOUNTERS[id-1]};
+}
 export const ballotChoice = (p,round) => {
   const v=p?.ballot;
   return Number.isInteger(v)&&Math.floor(v/10)===round&&v%10>=1&&v%10<=3?v%10:0;
@@ -61,7 +84,7 @@ export function createLobbyApi(sdk, db, uid, generate = randomCode) {
       const code=generate();
       if(!codeValid(code)) throw Error('invalid code generator');
       try {
-        await sdk.set(roomRef(code),{hostUid:uid,createdAt:sdk.serverTimestamp(),phase:'waiting',map:1,round:1,seats:{'0':participant(name,'0')}});
+        await sdk.set(roomRef(code),{hostUid:uid,createdAt:sdk.serverTimestamp(),phase:'waiting',map:1,round:1,encounters:0,seats:{'0':participant(name,'0')}});
         return {code,slot:'0'};
       } catch(e){ if(!permission(e))throw e; }
     }
@@ -104,7 +127,8 @@ export function createLobbyApi(sdk, db, uid, generate = randomCode) {
   }
   async function start(where){
     if(where.slot!=='0')throw messageError('ホストのみ開始できます。','bad-host');
-    return sdk.set(field(roomRef(where.code),'phase'),'started');
+    const encounters=makeEncounterPack();
+    return sdk.update(roomRef(where.code),{phase:'started',encounters});
   }
   async function move(where,pos){
     if(!Number.isInteger(pos)||pos<0||pos>15)throw messageError('移動先が範囲外です。','bad-pos');
@@ -128,7 +152,7 @@ export function createLobbyApi(sdk, db, uid, generate = randomCode) {
 
 async function boot(){
   const $=id=>document.getElementById(id);
-  const els=Object.fromEntries(['connection','connection-text','menu','room','nickname','code','create','join','retry','count','room-title','room-code','copy','seats','leave','message','setup','mission-map','map-note','roles','ready','start','start-note','started','summary','field-board','field-roster','field-status','page-title','explore-tab','field-tab','explore-panel','field-panel','route-info','vote-progress','routes','vote-roster','cancel-vote','vote-note','decision','route-result','next-round'].map(k=>[k,$(k)]));
+  const els=Object.fromEntries(['connection','connection-text','menu','room','nickname','code','create','join','retry','count','room-title','room-code','copy','seats','leave','message','setup','mission-map','map-note','roles','ready','start','start-note','started','summary','field-board','field-roster','field-status','page-title','explore-tab','field-tab','explore-panel','field-panel','route-info','vote-progress','routes','vote-roster','cancel-vote','vote-note','decision','route-result','next-round','vote-panel','encounter-panel','encounter-location','encounter-level','enemy-list','encounter-roster','encounter-note'].map(k=>[k,$(k)]));
   let connected=false,busy=false,api=null,user=null,db=null,sdk=null,current=null,room=null;
   let unsubscribe=null,disconnectHandle=null,epoch=0,presenceEpoch=0,serverOffset=0,restored=false,startInFlight=false;
   let activeTab='explore',pendingResult=null; 
@@ -155,10 +179,11 @@ async function boot(){
     const locked=room.phase!=='waiting'&&!startInFlight;
     els.setup.hidden=locked;els.started.hidden=!locked;
     els.room.dataset.phase=locked?'started':'waiting';
-    els['page-title'].textContent=locked?(activeTab==='explore'?'ROUTE MAP':'FIELD SYNC'):'ONLINE LOBBY';
+    els['page-title'].textContent=locked?(activeTab==='explore'?(voteSummary(room).result&&pendingResult!==room.round?'ENCOUNTER':'ROUTE MAP'):'FIELD SYNC'):'ONLINE LOBBY';
     els['room-title'].textContent=locked?'オンライン探索':current.slot==='0'?'ホスト待機ルーム':'待機ルーム';
     if(locked){
       els.summary.textContent='マップ '+room.map+' ／ '+(ROLES[me.role]||'未選択')+' ／ '+coordinate(me.pos);
+      els['explore-tab'].textContent=voteSummary(room).result&&pendingResult!==room.round?'戦闘準備':'探索マップ';
       els['explore-tab'].setAttribute('aria-pressed',String(activeTab==='explore'));
       els['field-tab'].setAttribute('aria-pressed',String(activeTab==='field'));
       els['explore-panel'].hidden=activeTab!=='explore';els['field-panel'].hidden=activeTab!=='field';
@@ -194,6 +219,9 @@ async function boot(){
     const result=pendingResult===v.round?null:v.result;
     const usable=connected&&!busy&&!expired()&&me.online===true;
     const open=usable&&!v.result;
+    els['vote-panel'].hidden=!!result;
+    els['encounter-panel'].hidden=!result;
+    if(result){renderEncounter(me,v,result);return;}
     els['route-info'].textContent='マップ '+room.map+' ・ 投票 '+v.round+'回目';
     els['vote-progress'].textContent=result?'確定済み':v.voted+' / '+v.members.length+' 人投票';
     els['routes'].replaceChildren();
@@ -203,9 +231,13 @@ async function boot(){
       b.disabled=!open;
       const icon=document.createElement('span');icon.className='route-symbol';icon.textContent=['','♧','⌒','◇'][choice];icon.setAttribute('aria-hidden','true');
       const name=document.createElement('strong');name.textContent=label;
+      const encounter=encounterFor(room,choice);
+      const level=document.createElement('span');level.className='route-level';
+      level.textContent=encounter?'Lv. '+encounter.level:'抽選待ち';
+      level.dataset.level=String(encounter?.level||0);
       const count=document.createElement('span');count.className='route-count';count.textContent=(result?result.counts?.[key]||0:v.counts[key])+' 票';
       const hint=document.createElement('small');hint.textContent=result?(result.selected===choice?'探索先':''):(mine===choice?'✓ 自分の投票':'投票する');
-      b.append(icon,name,count,hint);
+      b.append(icon,name,level,count,hint);
       b.onclick=()=>waitAction(async()=>{
         const where={...current};await api.vote(where,v.round,choice);say(label+' に投票しました。');
       },'投票結果が確定したか、投票状況が変更されました。');
@@ -226,13 +258,42 @@ async function boot(){
       const b=document.createElement('button');b.type='button';b.className='primary';b.textContent=ROUTES[choice]+' に決定';b.disabled=!open;
       b.onclick=()=>waitAction(async()=>{
         pendingResult=v.round;
-        try{await api.resolve({...current},v.round,choice,v.counts);say('探索先を確定しました。');}
+        try{await api.resolve({...current},v.round,choice,v.counts);say('全員が戦闘準備に移行しました。');}
         finally{pendingResult=null;}
       },'投票状況が変わりました。最新の集計を確認してください。');
       els['decision'].append(b);
     }
-    els['route-result'].hidden=!result;els['route-result'].textContent=result?'探索先確定：'+ROUTES[result.selected]:'';
-    els['next-round'].hidden=!result||!host||v.round>=50;els['next-round'].disabled=!usable;
+    els['next-round'].hidden=true;
+  }
+  function renderEncounter(me,v,result){
+    const encounter=encounterFor(room,result.selected);
+    const host=current.slot==='0';
+    const usable=connected&&!busy&&!expired()&&me.online===true;
+    els['encounter-location'].textContent=ROUTES[result.selected]||'不明';
+    els['encounter-level'].textContent=encounter?'Lv. '+encounter.level:'未抽選';
+    els['encounter-level'].dataset.level=String(encounter?.level||0);
+    els['route-result'].textContent='探索 '+v.round+'回目 ／ マップ '+room.map+' ／ '+(result.counts?.[result.selected]||0)+'票で確定';
+    els['enemy-list'].replaceChildren();
+    if(encounter)for(const [i,enemy] of encounter.enemies.entries()){
+      const card=document.createElement('article');card.className='encounter-enemy';
+      const icon=document.createElement('span');icon.className='enemy-icon';icon.setAttribute('aria-hidden','true');icon.textContent=['◇','◈','◆'][i%3];
+      const info=document.createElement('div');info.className='enemy-info';
+      const name=document.createElement('strong');name.textContent=enemy.name;
+      const detail=document.createElement('small');detail.textContent='敵 '+(i+1)+' ／ 仮データ';
+      info.append(name,detail);
+      const hp=document.createElement('span');hp.className='enemy-hp';hp.textContent='HP '+enemy.hp;
+      card.append(icon,info,hp);els['enemy-list'].append(card);
+    }
+    els['encounter-roster'].replaceChildren();
+    for(const {slot,p} of v.members){
+      const item=document.createElement('div');item.className='vote-person';item.dataset.own=String(slot===current.slot);
+      const name=document.createElement('span');name.textContent=p.name+(slot===current.slot?'（自分）':'');
+      const detail=document.createElement('small');detail.textContent=(ROLES[p.role]||'未選択')+' ・ '+coordinate(p.pos)+' ・ '+(p.online?'接続中':'切断中');
+      item.append(name,detail);els['encounter-roster'].append(item);
+    }
+    els['encounter-note'].textContent=!encounter?'エンカウントを読み込めませんでした。':'戦闘準備の同期テストです。次の探索でも同じ場所のエンカウントは固定です。';
+    els['next-round'].hidden=!host||v.round>=50;
+    els['next-round'].disabled=!usable;
   }
   function renderField(me){
     const board=els['field-board'],roster=els['field-roster'];
@@ -309,7 +370,10 @@ async function boot(){
       if(epoch!==myEpoch||!current)return;
       const data=snap.val();
       if(!data||memberSlot(data,user.uid)!==where.slot){clearRoom('ルームが終了しました。');return;}
-      const wasStarted=room?.phase==='started';room=data;renderRoom();
+      const wasStarted=room?.phase==='started',oldRound=room?.round,oldResult=voteSummary(room).result;
+      room=data;
+      if(data.phase==='started'&&(!wasStarted||oldRound!==data.round||(!oldResult&&voteSummary(data).result)))activeTab='explore';
+      renderRoom();
       if(!wasStarted&&room.phase==='started'&&!startInFlight)say('探索マップに移行しました！');
       if(expired()){say('有効期限が過ぎました。退出して新しいルームを作成してください。');}
     },()=>{

@@ -105,3 +105,21 @@ select{font:inherit;font-size:16px;background:#151613;border:1px solid var(--lin
 .decision{display:grid;gap:6px}.decision button{margin:0}
 .route-result{margin:12px 0;border:1px solid #ae945b;border-radius:6px;background:#393123;color:#f1d9a2;padding:16px 10px;text-align:center;font-weight:600}
 @media(max-width:380px){.route-card strong{font-size:11px}.route-card small{font-size:9px}.route-grid{gap:5px}.route-map{padding-inline:5px}}
+.route-level,.encounter-level{display:inline-flex;align-items:center;justify-content:center;border:1px solid #6c7461;border-radius:4px;background:#30372c;color:#c7d9b9;font-weight:700;padding:2px 7px;font-size:11px;white-space:nowrap}
+.route-level[data-level="2"],.encounter-level[data-level="2"]{border-color:#9d8656;background:#413824;color:#eed49d}
+.route-level[data-level="3"],.encounter-level[data-level="3"]{border-color:#9c6c62;background:#482c27;color:#edb4aa}
+.encounter-head{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid #514b3d;padding:2px 0 13px}
+.encounter-caption{color:var(--muted);font-size:11px;margin:0 0 5px}
+.encounter-head h3{font:600 23px system-ui,sans-serif;color:#eddbb1;letter-spacing:.03em}
+.encounter-level{font-size:20px;padding:8px 12px}
+.encounter-result{color:#b9b09a;font-size:12px;margin:10px 0 18px}
+.encounter-label{color:#d7c49b;font-size:13px;font-weight:600;margin:15px 0 7px}
+.encounter-enemies{display:grid;gap:7px}
+.encounter-enemy{display:flex;align-items:center;gap:10px;padding:12px 9px;background:linear-gradient(115deg,#302e26,#262720);border:1px solid #615742;border-radius:6px;min-width:0}
+.enemy-icon{height:38px;width:38px;flex:0 0 38px;display:grid;place-items:center;font-size:24px;color:#c7aa74;border:1px solid #736341;border-radius:4px;background:#20201b}
+.enemy-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.enemy-info strong{font-size:15px;color:#eee5d6;overflow-wrap:anywhere}
+.enemy-info small{font-size:10px;color:var(--muted)}
+.enemy-hp{font-size:14px;color:#e1c78c;font-weight:650;white-space:nowrap}
+#encounter-note{line-height:1.5;margin:12px 0 6px}
+@media(max-width:380px){.encounter-head h3{font-size:20px}.enemy-info strong{font-size:13px}.enemy-icon{height:33px;width:33px;flex-basis:33px}.encounter-enemy{gap:7px;padding:10px 7px}}
