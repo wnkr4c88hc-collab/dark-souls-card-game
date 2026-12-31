@@ -139,3 +139,19 @@ select{font:inherit;font-size:16px;background:#151613;border:1px solid var(--lin
 .battle-victory strong{letter-spacing:.18em;font:600 27px Georgia,serif}
 .battle-victory span{font-size:13px}
 @media(max-width:380px){.attack-button{min-width:64px;font-size:12px;padding-inline:7px}.battle-enemy .enemy-hp{font-size:12px}}
+.turn-banner{border:1px solid #8e7d4c;background:#302d20;border-radius:6px;padding:10px 12px;color:#e3cb8b;margin-bottom:10px}
+.turn-banner[data-phase="enemy"]{background:#462b26;border-color:#9c6156;color:#f1b7a8}
+.turn-banner[data-phase="over"]{background:#26251e;color:#c6bd9d;border-color:#5d5542}
+.turn-title-row{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px}
+#turn-title{font:bold 20px Georgia,serif;letter-spacing:.07em}
+#turn-count{font-size:11px;color:inherit;white-space:nowrap}
+#turn-hint{font-size:12px}
+.enemy-reaction{margin:8px 0;color:#c9b9a7;background:#28251f;border:1px solid #5a4e3e;border-radius:5px;padding:8px;font-size:12px;overflow-wrap:anywhere}
+.enemy-reaction[data-active="true"]{background:#432925;color:#f5c0b1;border-color:#a66b5d}
+#encounter-roster .vote-person{gap:5px}
+.party-hp{font-size:14px;font-weight:650;letter-spacing:.02em;color:#e3cca0}
+#encounter-roster .vote-person[data-hit="true"]{border-color:#be7160;background:#402923}
+#encounter-roster .vote-person[data-ended="true"]{background:#322c1f}
+#turn-end{margin-top:12px}
+.battle-defeat{margin:14px 0 8px;padding:16px;border:1px solid #a76558;border-radius:7px;background:#442925;text-align:center;display:flex;flex-direction:column;gap:5px;color:#edb1a0}
+.battle-defeat strong{font:600 27px Georgia,serif;letter-spacing:.18em}.battle-defeat span{font-size:13px}
