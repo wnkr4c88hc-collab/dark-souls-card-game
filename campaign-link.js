@@ -27,6 +27,16 @@ export function enterVotedRoute(chosen,engine){
  engine.draw();
  return engine.getScreen()==='battle';
 }
+// Keep native checkbox semantics and add an unmistakable visual mark.
+export function decorateDialogChoice(input){
+ const label=input.closest('label');if(!label)return;
+ label.classList.add('net-check-choice');
+ if(!label.querySelector('.net-check-mark')){
+  const mark=input.ownerDocument.createElement('span');
+  mark.className='net-check-mark';mark.setAttribute('aria-hidden','true');
+  input.after(mark);
+ }
+}
 const clone=v=>v===undefined?undefined:JSON.parse(JSON.stringify(v));
 const pick=(o,keys)=>Object.fromEntries(keys.filter(k=>o?.[k]!==undefined).map(k=>[k,clone(o[k])]));
 const fields=['action','selected','weapon','guard','mode063','guardMode064','itemMode615','notice'];
@@ -137,6 +147,7 @@ async function boot(){
   // its own callback runs. Other members cannot operate it.
   render();
   const d=modal();if(d){
+   d.querySelectorAll('input[type=checkbox]').forEach(decorateDialogChoice);
    if(modalOwner!==mySlot)d.setAttribute('data-net-wait','他のプレイヤーの応答を待っています…');
    else d.removeAttribute('data-net-wait');
   }
@@ -203,7 +214,11 @@ async function boot(){
    else{
     add('h3',dialog.title);dialog.text.forEach(t=>add('p',t));
     dialog.checks.forEach((x,i)=>{const label=add('label','');const input=document.createElement('input');input.type='checkbox';input.checked=x.checked;input.disabled=x.disabled||!connected||!!pending;
-     label.append(input,document.createTextNode(x.label));input.onchange=()=>submit('dialog','check:'+i+':'+(input.checked?1:0));});
+     label.append(input,document.createTextNode(x.label));decorateDialogChoice(input);
+     input.onchange=()=>{
+      if(pending||busy||!connected||ended){input.checked=x.checked;return;}
+      void submit('dialog','check:'+i+':'+(input.checked?1:0));
+     };});
     dialog.buttons.forEach((x,i)=>b(x.label,()=>submit('dialog','button:'+i,x.disabled),x.disabled));
    }
   }
@@ -285,19 +300,35 @@ async function boot(){
   if(!latest||pending||busy||!connected||ended)return;
   const id=crypto.randomUUID?.()||String(Date.now())+'-'+Math.random().toString(36).slice(2);
   pending=id;say('操作を同期しています…');
+  actions.querySelector('#netdialog')?.querySelectorAll('button,input').forEach(el=>el.disabled=true);
   try{await dbapi.set(ref('commands/'+mySlot),{id,revision:latest.revision,scene:latest.scene,type,value});}
-  catch(e){pending=null;say('送信に失敗しました。もう一度お試しください。');console.warn(e);}
+  catch(e){pending=null;if(privateView?.dialog||privateView?.prompt)decorate();say('送信に失敗しました。もう一度お試しください。');console.warn(e);}
  }
+ document.addEventListener('change',e=>{
+  if(bypass||!host)return;
+  const d=modal(),check=e.target.closest?.('input[type=checkbox]');
+  if(!check||!d?.contains(check))return;
+  e.stopImmediatePropagation();
+  const i=Array.from(d.querySelectorAll('input[type=checkbox]')).indexOf(check);
+  const desired=check.checked;
+  // Keep the real engine continuation unchanged until the host command is accepted.
+  // Restoring the last published value also prevents an unacknowledged selection
+  // from becoming part of a later snapshot.
+  const confirmed=privateView?.dialog?.checks?.[i]?.checked;
+  check.checked=typeof confirmed==='boolean'?confirmed:!desired;
+  if(modalOwner!==mySlot||!connected||pending||busy||ended||check.disabled)return;
+  void submit('dialog','check:'+i+':'+(desired?1:0));
+ },true);
  document.addEventListener('click',e=>{
   if(bypass)return;
   const d=modal();
   if(host&&d?.contains(e.target)){
-   const button=e.target.closest('button'),check=e.target.closest('input[type=checkbox]');
-   if(!button&&!check)return;
+   // Checkboxes must be handled on change, not by cancelling their native click.
+   const button=e.target.closest('button');
+   if(!button)return;
    e.preventDefault();e.stopImmediatePropagation();
    if(modalOwner!==mySlot)return;
-   if(button&&!button.disabled)void submit('dialog','button:'+Array.from(d.querySelectorAll('button')).indexOf(button));
-   else if(check&&!check.disabled)void submit('dialog','check:'+Array.from(d.querySelectorAll('input[type=checkbox]')).indexOf(check)+':'+(check.checked?1:0));
+   if(!button.disabled)void submit('dialog','button:'+Array.from(d.querySelectorAll('button')).indexOf(button));
    return;
   }
   const el=actOf(e);if(!el||!main.contains(el))return;

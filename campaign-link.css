@@ -14,3 +14,25 @@ dialog[data-net-wait]::after{content:attr(data-net-wait);position:absolute;inset
 dialog[data-net-wait]{pointer-events:none;min-height:130px}
 #app .net-phase-wait{color:#d4bd89;text-align:center;padding:8px}
 #netactions .net-defeat{flex:1 0 100%;text-align:center;color:#bd5046;font-size:28px;letter-spacing:.18em;margin:8px 0}
+
+/* Native input remains accessible; the mark is independent of browser checkbox appearance. */
+#netdialog .net-check-choice,.ui-dialog .net-check-choice{
+ position:relative;display:flex;align-items:center;gap:10px;min-height:42px;
+ border:1px solid #665740;border-radius:5px;padding:8px 10px;
+ background:#24221d;cursor:pointer;box-sizing:border-box;
+}
+.net-check-choice input[type=checkbox]{
+ position:absolute!important;width:1px!important;height:1px!important;opacity:0!important;
+ margin:0!important;padding:0!important;clip-path:inset(50%);
+}
+.net-check-choice .net-check-mark{
+ display:grid;place-items:center;flex:0 0 23px;width:23px;height:23px;box-sizing:border-box;
+ border:1px solid #a58b61;border-radius:4px;background:#151512;color:#231c12;
+ font: bold 18px/1 system-ui,sans-serif;pointer-events:none;
+}
+.net-check-choice input:checked + .net-check-mark{background:#d6bc82;border-color:#f0d9a3}
+.net-check-choice input:checked + .net-check-mark::before{content:"✓"}
+.net-check-choice:has(input:checked){background:#3b3223!important;border-color:#d6bc82!important}
+.net-check-choice input:focus-visible + .net-check-mark{outline:2px solid #e9d4a4;outline-offset:3px}
+.net-check-choice input:disabled:not(:checked) + .net-check-mark{opacity:.45}
+.net-check-choice:has(input:disabled){cursor:default}
