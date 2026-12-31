@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#171817">
-<title>オンラインロビー — Alpha 0.7.9</title>
-<link rel="stylesheet" href="online.css?v=0790">
+<title>オンラインロビー — Alpha 0.8.0</title>
+<link rel="stylesheet" href="online.css?v=0800">
 </head>
 <body>
 <main>
   <header>
     <a href="./index.html">‹ タイトルへ</a>
-    <span>Alpha 0.7.9</span>
+    <span>Alpha 0.8.0</span>
   </header>
   <h1 id="page-title">ONLINE LOBBY</h1>
   <div id="connection" class="connection" role="status"><span class="dot"></span><span id="connection-text">接続準備中</span></div>
@@ -40,7 +40,29 @@
       <button id="start" class="start" hidden disabled>ゲーム開始</button>
       <p id="start-note" class="note"></p>
     </div>
-    <section id="started" class="started" hidden aria-label="共有フィールド">
+    <section id="started" class="started" hidden aria-label="オンライン探索テスト">
+      <div class="play-tabs" aria-label="テスト画面">
+        <button type="button" id="explore-tab" aria-pressed="true">探索マップ</button>
+        <button type="button" id="field-tab" aria-pressed="false">移動テスト</button>
+      </div>
+      <section id="explore-panel">
+        <div class="field-header">
+          <div><h3>探索ルート</h3><p id="route-info"></p></div>
+          <span id="vote-progress" aria-live="polite"></span>
+        </div>
+        <div class="route-map">
+          <div class="route-origin">現在地</div>
+          <div class="route-junction" aria-hidden="true"></div>
+          <div id="routes" class="route-grid" aria-label="行き先候補"></div>
+        </div>
+        <div id="vote-roster" class="field-roster" aria-label="投票状況"></div>
+        <button id="cancel-vote" type="button" hidden>投票を取り消す</button>
+        <p id="vote-note" class="note" aria-live="polite"></p>
+        <div id="decision" class="decision"></div>
+        <div id="route-result" class="route-result" hidden role="status"></div>
+        <button id="next-round" type="button" class="primary" hidden>次の投票を開始</button>
+      </section>
+      <section id="field-panel" hidden>
       <div class="field-header">
         <div><h3>移動テスト</h3><p id="summary"></p></div>
         <span id="field-status">同期中</span>
@@ -49,6 +71,7 @@
       <div id="field-board" class="field-board" aria-label="4×4の共有盤面"></div>
       <div id="field-roster" class="field-roster" aria-label="参加者と配置"></div>
       <p class="note field-hint">仮の共通盤面です。マップ番号と配置の同期を確認できます。</p>
+      </section>
     </section>
     <button id="leave">退出する</button>
   </section>
@@ -56,6 +79,6 @@
   <footer>ルームの有効期限：作成から4時間。<br>コードは一緒に遊ぶ人だけに共有してください。</footer>
 </main>
 <noscript>オンライン機能にはJavaScriptが必要です。</noscript>
-<script type="module" src="online.js?v=0790"></script>
+<script type="module" src="online.js?v=0800"></script>
 </body>
 </html>
