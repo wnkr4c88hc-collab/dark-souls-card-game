@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#171817">
-<title>オンラインロビー — Alpha 0.8.4</title>
-<link rel="stylesheet" href="online.css?v=0840">
+<title>オンラインロビー — Alpha 0.8.5</title>
+<link rel="stylesheet" href="online.css?v=0850">
 </head>
 <body>
 <main>
   <header>
     <a href="./index.html">‹ タイトルへ</a>
-    <span>Alpha 0.8.4</span>
+    <span>Alpha 0.8.5</span>
   </header>
   <h1 id="page-title">ONLINE LOBBY</h1>
   <div id="connection" class="connection" role="status"><span class="dot"></span><span id="connection-text">接続準備中</span></div>
@@ -81,6 +81,7 @@
           <div id="hand-cards" class="hand-grid" aria-label="自分の手札"></div>
           <p id="attack-cost" class="attack-cost" role="status"></p>
           <div class="attack-actions"><button id="attack-cancel" type="button">選択解除</button><button id="attack-execute" type="button" class="primary" disabled>攻撃実行</button></div>
+          <button id="defense-pass" class="defense-pass" type="button" hidden>防御せずダメージを受ける</button>
           <button id="hand-retry" type="button" hidden>手札を再取得</button>
         </section>
         <button id="turn-end" type="button" class="primary">ターン終了</button>
@@ -107,6 +108,6 @@
   <footer>ルームの有効期限：作成から4時間。<br>コードは一緒に遊ぶ人だけに共有してください。</footer>
 </main>
 <noscript>オンライン機能にはJavaScriptが必要です。</noscript>
-<script type="module" src="online.js?v=0840"></script>
+<script type="module" src="online.js?v=0850"></script>
 </body>
 </html>

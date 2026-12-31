@@ -172,3 +172,8 @@ select{font:inherit;font-size:16px;background:#151613;border:1px solid var(--lin
 .battle-enemy[data-target=true]{border-color:#e5c780;box-shadow:0 0 0 1px #e5c780}
 .party-cards{color:#b5cfd4!important}
 @media(min-width:620px){.hand-grid{grid-template-columns:repeat(6,minmax(0,1fr))}}
+.hand-card[data-kind=defense]{border-color:#788f7a!important;background:linear-gradient(155deg,#354c38,#232e23)!important;color:#d9e9d4!important}
+.hand-card[data-kind=defense][aria-pressed=true]{border-color:#d1f4b3!important;background:linear-gradient(155deg,#587a43,#30462c)!important;box-shadow:0 0 0 2px #a7db8f55}
+.enemy-reaction[data-self=true]{border:1px solid #e5ab80;background:#40251f;color:#ffe1c9;font-weight:700}
+.enemy-reaction[data-resolved=true]{border-color:#687d64;background:#233027}
+.defense-pass{margin-top:8px!important;border-color:#a57660!important;color:#edc1ad!important;background:#30231e!important}
