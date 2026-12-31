@@ -4,16 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#171817">
-<title>オンラインロビー — Alpha 0.8.6</title>
-<link rel="stylesheet" href="online.css?v=0860">
+<title>オンラインロビー — Alpha 0.8.7</title>
+<link rel="stylesheet" href="online.css?v=0870">
 </head>
 <body>
 <main>
   <header>
     <a href="./index.html">‹ タイトルへ</a>
-    <span>Alpha 0.8.6</span>
+    <span>Alpha 0.8.7</span>
   </header>
-  <h1 id="page-title">ONLINE LOBBY</h1>
+  <h1>ONLINE LOBBY</h1>
   <div id="connection" class="connection" role="status"><span class="dot"></span><span id="connection-text">接続準備中</span></div>
   <section id="menu" class="panel">
     <h2>オンラインで遊ぶ</h2>
@@ -40,79 +40,18 @@
       <button id="start" class="start" hidden disabled>ゲーム開始</button>
       <p id="start-note" class="note"></p>
     </div>
-    <section id="started" class="started" hidden aria-label="オンライン探索テスト">
-      <div class="play-tabs" aria-label="テスト画面">
-        <button type="button" id="explore-tab" aria-pressed="true">探索マップ</button>
-        <button type="button" id="field-tab" aria-pressed="false">移動テスト</button>
-      </div>
-      <section id="explore-panel">
-      <section id="vote-panel">
-        <div class="field-header">
-          <div><h3>探索ルート</h3><p id="route-info"></p></div>
-          <span id="vote-progress" aria-live="polite"></span>
-        </div>
-        <div class="route-map">
-          <div class="route-origin">現在地</div>
-          <div class="route-junction" aria-hidden="true"></div>
-          <div id="routes" class="route-grid" aria-label="行き先候補"></div>
-        </div>
-        <div id="vote-roster" class="field-roster" aria-label="投票状況"></div>
-        <button id="cancel-vote" type="button" hidden>投票を取り消す</button>
-        <p id="vote-note" class="note" aria-live="polite"></p>
-        <div id="decision" class="decision"></div>
-      </section>
-      <section id="encounter-panel" hidden aria-label="戦闘">
-        <div class="encounter-head">
-          <div><p id="battle-caption" class="encounter-caption">戦闘中</p><h3 id="encounter-location"></h3></div>
-          <span id="encounter-level" class="encounter-level"></span>
-        </div>
-        <p id="route-result" class="encounter-result" role="status"></p>
-        <div id="turn-banner" class="turn-banner" aria-live="polite">
-          <div class="turn-title-row"><strong id="turn-title"></strong><span id="turn-count"></span></div>
-          <span id="turn-hint"></span>
-        </div>
-        <p id="enemy-reaction" class="enemy-reaction" hidden></p>
-        <div class="battle-enemy-heading"><h4 class="encounter-label">敵</h4><span id="battle-progress"></span></div>
-        <div id="enemy-list" class="encounter-enemies" aria-label="敵一覧"></div>
-        <h4 class="encounter-label">パーティー</h4>
-        <div id="encounter-roster" class="field-roster" aria-label="参加者"></div>
-        <section id="hand-panel" class="hand-panel">
-          <div class="hand-head"><h4>自分の手札</h4><span id="hand-summary"></span></div>
-          <button id="exchange-mode" class="exchange-mode" type="button">手札交換</button>
-          <div id="hand-cards" class="hand-grid" aria-label="自分の手札"></div>
-          <div id="damage-picker" class="damage-picker" hidden>
-            <strong id="damage-required"></strong>
-            <div class="deck-loss"><span>山札から捨てる</span><button id="damage-minus" type="button" aria-label="山札から捨てる枚数を減らす">−</button><span id="damage-deck">0 枚</span><button id="damage-plus" type="button" aria-label="山札から捨てる枚数を増やす">＋</button></div>
-          </div>
-          <p id="attack-cost" class="attack-cost" role="status"></p>
-          <div class="attack-actions"><button id="attack-cancel" type="button">選択解除</button><button id="attack-execute" type="button" class="primary" disabled>攻撃実行</button></div>
-          <button id="defense-pass" class="defense-pass" type="button" hidden>防御せずダメージを受ける</button>
-          <button id="hand-retry" type="button" hidden>手札を再取得</button>
-        </section>
-        <button id="turn-end" type="button" class="primary">ターン終了</button>
-        <div id="battle-victory" class="battle-victory" role="status" hidden><strong>VICTORY</strong><span>敵を全滅させた</span></div>
-        <div id="battle-defeat" class="battle-defeat" role="status" hidden><strong>DEFEAT</strong><span>仲間の残りカードが尽きた</span></div>
-        <p id="encounter-note" class="note"></p>
-        <button id="next-round" type="button" class="primary" hidden>探索に戻る</button>
-      </section>
-      </section>
-      <section id="field-panel" hidden>
-      <div class="field-header">
-        <div><h3>移動テスト</h3><p id="summary"></p></div>
-        <span id="field-status">同期中</span>
-      </div>
-      <p class="note field-hint">金色の枠が自分の駒です。隣接する空きマスをタップ。</p>
-      <div id="field-board" class="field-board" aria-label="4×4の共有盤面"></div>
-      <div id="field-roster" class="field-roster" aria-label="参加者と配置"></div>
-      <p class="note field-hint">仮の共通盤面です。マップ番号と配置の同期を確認できます。</p>
-      </section>
-    </section>
+    <div id="started" class="started" hidden>
+      <h3>JOURNEY READY</h3>
+      <p>全員の開始設定が同期されました。</p>
+      <p id="summary"></p><button id="journey" class="primary">本編へ進む</button>
+      <p class="note">従来の配置画面・探索マップに接続します。</p>
+    </div>
     <button id="leave">退出する</button>
   </section>
   <p id="message" role="status" aria-live="polite"></p>
   <footer>ルームの有効期限：作成から4時間。<br>コードは一緒に遊ぶ人だけに共有してください。</footer>
 </main>
 <noscript>オンライン機能にはJavaScriptが必要です。</noscript>
-<script type="module" src="online.js?v=0860"></script>
+<script type="module" src="online.js?v=0870"></script>
 </body>
 </html>

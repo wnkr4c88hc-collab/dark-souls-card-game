@@ -1,6 +1,6 @@
-const cacheName = 'card-adventure-alpha-0860';
-const resources = ['./','./index.html','./manifest.webmanifest','./online.html',
-  ...['style.css','duel.css','game.js','ui-update.js','duel.js','animation.js','save.js','reward-choice.js','online-entry.js','online.js','online.css'].map(name => './'+name+'?v=0860')];
+const cacheName = 'card-adventure-alpha-0870';
+const resources = ['./','./index.html','./manifest.webmanifest','./online.html','./campaign-link.html',
+  ...['style.css','duel.css','game.js','ui-update.js','duel.js','animation.js','save.js','reward-choice.js','online-entry.js','online.js','online.css','campaign-link.js','campaign-link.css'].map(name => './'+name+'?v=0870')];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(cacheName).then(cache => cache.addAll(resources)).then(()=>self.skipWaiting()));
 });

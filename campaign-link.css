@@ -1,0 +1,8 @@
+#netbar{max-width:720px;margin:12px auto;padding:12px 16px;border:1px solid #655638;border-radius:10px;background:#24221d;color:#e8dec9}
+#netbar>div:first-child{display:flex;justify-content:space-between;gap:12px;align-items:center;font-size:13px}
+#netbar a{color:#d5bc7f}#netbar p{margin:6px 0;font-size:13px}
+#netactions{display:flex;gap:8px;flex-wrap:wrap}
+#netactions button{width:auto;flex:1 0 auto}
+#app[inert]{opacity:.45;pointer-events:none}#app [data-net-vote]{filter:drop-shadow(0 0 5px #d9b45b)}
+#app [data-net-vote] rect{stroke:#f6d78c;stroke-width:3}
+#app [data-net-disabled]{opacity:.45;cursor:not-allowed}
