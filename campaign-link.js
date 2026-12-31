@@ -1,4 +1,4 @@
-/* Transport adapter. The installed local engine remains the only game engine. */
+/* Transport adapter for the installed engine. No battle rules or card database. */
 const SDK='https://www.gstatic.com/firebasejs/13.5.1/';
 const CONFIG={
  apiKey:'AIzaSyA7CF6xLnZgezjaYTNuPVjK2GEAHD_qa_U',
@@ -16,138 +16,273 @@ export const tally=(votes,party)=>{
  const max=Math.max(...counts.values()),tied=[...counts].filter(([,n])=>n===max).map(([v])=>v);
  return tied.includes(votes['0'])?votes['0']:Math.min(...tied);
 };
+const clone=v=>v===undefined?undefined:JSON.parse(JSON.stringify(v));
+const pick=(o,keys)=>Object.fromEntries(keys.filter(k=>o?.[k]!==undefined).map(k=>[k,clone(o[k])]));
+const fields=['action','selected','weapon','guard','mode063','guardMode064','itemMode615','notice'];
+export const emptyEditor=()=>({action:'',selected:[],weapon:null,guard:null,mode063:0,guardMode064:0,itemMode615:0,notice:''});
+export const readEditor=state=>({...emptyEditor(),...pick(state,fields)});
+export const sceneKey=state=>[state.screen,state.node??'-',state.round??'-',state.phase??'-',state.idx??'-',state.pending?.[0]??'-'].join('/');
+const counts=n=>Array.from({length:n},()=>({}));
 export function publicView(state,room,party,revision,votes,formationDone,acks,layoutRev=0){
- return {
-  epoch:room.createdAt,revision,layoutRev,screen:state.screen,map:state.map,
-  levels:[...state.levels],cleared:[...state.cleared],revealed:[...state.revealed],
-  rests:state.rests,bank:state.bank,temp:state.temp,loot:state.loot,bankloot:state.bankloot,
+ return {epoch:room.createdAt,revision,layoutRev,screen:state.screen,map:state.map,
+  scene:sceneKey(state),votes:{...votes},formationDone:{...formationDone},acks:{...acks},
   players:party.map((m,i)=>({slot:m.slot,role:m.role,pos:state.players[i].pos,
-   deckCount:state.players[i].deck.length,handCount:state.players[i].hand.length,
-   discardCount:state.players[i].discard.length})),
-  votes:{...votes},formationDone:{...formationDone},acks:{...acks}
- };
+    deckCount:state.players[i].deck.length,handCount:state.players[i].hand.length,discardCount:state.players[i].discard.length}))};
+}
+// Only display data crosses to a member. The deck order, future encounters,
+// future boss behavior, unexposed rewards and every other hand stay host-only.
+export function modelFor(state,index,editor){
+ const model={...pick(state,['screen','map','levels','cleared','revealed','rests','bank','bankloot','temp','loot','node','round','idx','phase','results','pending']),
+  ...emptyEditor(),...clone(editor||{}),active:index,auto:false,preview:null,
+  log:[],pool:[],shop:[],pendingLoot:[],
+  players:state.players.map((p,i)=>({
+    ...pick(p,['name','pos','taunt','ready','hero','used','stagger','frost','poison','bleed','toxic','buff615','burn','status']),
+    used:clone(p.used||{}),
+    deck:counts(p.deck.length),
+    hand:i===index?clone(p.hand):counts(p.hand.length),
+    discard:i===index?clone(p.discard):counts(p.discard.length)
+  }))};
+ if(state.screen==='battle'){
+  model.enemies=state.enemies.map(e=>({...pick(e,['name','hp','max','pos','role','def','atk','slots','area','weakness','behavior','stagger','frost','poison','bleed','toxic','burn','status']),slots:[...(e.slots||[])]}));
+  model.boss=state.boss?pick(state.boss,['name','stage']):null;
+ }
+ if(state.screen==='victory'&&state.reward){
+  model.reward={...pick(state.reward,['souls','loot','dealt','open','claimed','lastReveal']),open:clone(state.reward.open||[]),
+    cards:state.reward.cards.map((c,i)=>state.reward.open?.includes(i)?clone(c):{})};
+ }
+ return model;
 }
 export function validateCommand(c,revision,screen){
- if(!c||typeof c.id!=='string'||!c.id||c.id.length>80||!Number.isInteger(c.revision)||c.revision<0||c.revision>revision||!Number.isInteger(c.value))return false;
- return screen==='formation'?(c.type==='move'&&c.value>=0&&c.value<6||c.type==='ready'&&[0,1].includes(c.value)):
- screen==='map'&&c.type==='vote'&&c.value>=1&&c.value<=7;
+ if(!c||typeof c.id!=='string'||!c.id||c.id.length>80||!Number.isInteger(c.revision)||c.revision<0||c.revision>revision)return false;
+ if(screen==='formation')return Number.isInteger(c.value)&&(c.type==='move'&&c.value>=0&&c.value<6||c.type==='ready'&&[0,1].includes(c.value));
+ if(screen==='map')return c.type==='vote'&&Number.isInteger(c.value)&&c.value>=1&&c.value<=7;
+ if(c.type==='engine'||c.type==='dialog'||c.type==='confirm')return typeof c.value==='string'&&c.value.length<=80&&c.scene?.length<=100;
+ return false;
+}
+export function allowedAction(state,index,key,host,editor){
+ if(state.screen!=='battle')return false;
+ if(state.phase==='reveal')return host&&key==='reveal';
+ if(state.phase==='resolved')return host&&key==='next';
+ if(state.phase==='defend'){
+  return state.pending?.[0]===index&&(/^(card\d+|guard064_\d+|block|hero|take|cancelall)$/.test(key));
+ }
+ if(state.phase!=='player')return false;
+ return /^(card\d+|enemy[0-5]|ready|exchange|move|cancel|cancelall|mode063_\d+|itemMode615_\d+|itemUse615_\d+)$/.test(key)||
+   /^cell[0-5]$/.test(key)&&editor?.action==='move';
 }
 async function boot(){
  const status=document.getElementById('netstatus'),partyText=document.getElementById('netparty'),actions=document.getElementById('netactions');
- const main=document.getElementById('app');const say=t=>status.textContent=t;
+ const main=document.getElementById('app'),say=t=>status.textContent=t;
  const code=new URLSearchParams(location.search).get('room');
  if(!/^\d{6}$/.test(code||''))throw Error('ルームコードがありません。ロビーから入り直してください。');
  const [core,auth,dbapi]=await Promise.all([import(SDK+'firebase-app.js'),import(SDK+'firebase-auth.js'),import(SDK+'firebase-database.js')]);
  const firebase=core.initializeApp(CONFIG),a=auth.getAuth(firebase);
- await auth.setPersistence(a,auth.browserSessionPersistence);
- await a.authStateReady();
+ await auth.setPersistence(a,auth.browserSessionPersistence);await a.authStateReady();
  if(!a.currentUser)throw Error('ロビーから入り直してください。');
- const user=a.currentUser, db=dbapi.getDatabase(firebase);
- const roomRef=dbapi.ref(db,'lobbies087/'+code),room=(await dbapi.get(roomRef)).val();
- const party=roster(room||{}), me=party.findIndex(p=>room.seats[p.slot].uid===user.uid);
+ const user=a.currentUser,db=dbapi.getDatabase(firebase);
+ const roomRef=dbapi.ref(db,'lobbies088/'+code),room=(await dbapi.get(roomRef)).val(),party=roster(room||{});
+ const me=party.findIndex(p=>room.seats[p.slot].uid===user.uid);
  if(me<0||room?.phase!=='started'||party.length<2||new Set(party.map(p=>p.role)).size!==party.length)throw Error('開始済みルームが見つかりません。');
- const mySlot=party[me].slot, host=mySlot==='0';
- const base=dbapi.ref(db,'campaign087/'+code+'/'+String(room.createdAt));
- const ref=path=>dbapi.child(base,path);
- let latest=null,revision=0,layoutRev=0,votes={},formationDone={},acks={},busy=false,connected=false,ended=false;
- let bypass=false,pending=null,processing=Promise.resolve(),readyHost=false;
- // Same installed UI and actions. Block local-only controls until synced.
- const actionOf=e=>e.target.closest?.('[data-a]');
- function engineClick(action,index){
-  s.active=index;render();
-  const button=main.querySelector('[data-a="'+action+'"]');
-  if(!button||button.disabled)throw Error('既存の操作ボタンが見つかりません。');
-  bypass=true;try{button.click();}finally{bypass=false;}
+ const mySlot=party[me].slot,host=mySlot==='0';
+ const base=dbapi.ref(db,'campaign088/'+code+'/'+String(room.createdAt)),ref=path=>dbapi.child(base,path);
+ let latest=null,privateView=null,revision=0,layoutRev=0,votes={},formationDone={},acks={},editors={},seatRev={},notes={},prompts={};
+ let busy=false,connected=false,ended=false,bypass=false,pending=null,processing=Promise.resolve(),readyHost=false;
+ let modalOwner=null,stable=null,result=null,publishedScene='';
+ const modal=()=>document.querySelector('dialog[open].ui-dialog:not(.ui-discard)');
+ const editor=slot=>editors[slot]||emptyEditor();
+ const actOf=e=>e.target.closest?.('[data-a]');
+ const stateScene=()=>sceneKey(s);
+ function setEditor(slot){Object.assign(s,emptyEditor(),editor(slot));}
+ function cleanScene(before){
+  if(stateScene()!==before){editors={};prompts={};}
  }
- function drawPublic(v){
-  if(!v||v.epoch!==room.createdAt||v.revision<(latest?.revision??-1))return;
-  latest=v;
-  if(pending&&v.acks?.[mySlot]===pending)pending=null;
-  if(!host){
-   // Only counts, positions and visible exploration information exist in this guest model.
-   const counts=n=>Array.from({length:n},()=>({}));
-   s={screen:v.screen,map:v.map,levels:v.levels||[],cleared:v.cleared||[],revealed:v.revealed||[],
-    rests:v.rests,bank:v.bank,temp:v.temp,loot:v.loot,bankloot:v.bankloot,active:me,
-    players:party.map((m,i)=>{const p=v.players[i];return {name:jobs[m.role-1],pos:p.pos,deck:counts(p.deckCount),hand:counts(p.handCount),discard:counts(p.discardCount),used:{}};}),
-    log:[],pool:[],shop:[],pendingLoot:[]};
-  }else if(busy){return;}
-  s.active=me;render();decorate();
+ function markResult(before){
+  if(before.startsWith('battle/')&&s.screen!=='battle'){
+   result=s.screen==='victory'?'victory':'defeat';
+  }
+ }
+ function engineClick(key,index,slot,confirmed=false){
+  s.active=index;setEditor(slot);s.auto=false;render();
+  const el=[...main.querySelectorAll('[data-a]')].find(e=>e.dataset.a===key);
+  if(!el||el.disabled)return false;
+  // The installed engine may use a native confirm/alert. Relay it without
+  // opening a native dialog on a different player's computer.
+  const oldConfirm=window.confirm,oldAlert=window.alert;
+  window.confirm=message=>{if(confirmed)return true;prompts[slot]={key,text:String(message)};return false;};
+  window.alert=message=>{notes[slot]=String(message);};
+  bypass=true;try{el.click();}finally{bypass=false;window.confirm=oldConfirm;window.alert=oldAlert;}
+  return true;
+ }
+ function captureDialog(){
+  const d=modal();if(!d)return null;
+  return {title:d.querySelector('h2')?.textContent||'',text:[...d.querySelectorAll('p')].map(x=>x.textContent),
+   checks:[...d.querySelectorAll('input[type=checkbox]')].map(x=>({label:x.closest('label')?.textContent||'',checked:x.checked,disabled:x.disabled})),
+   buttons:[...d.querySelectorAll('button')].map(b=>({label:b.textContent,disabled:b.disabled}))};
+ }
+ function prepareHostView(){
+  s.active=me;setEditor(mySlot);
+  // The actual pending dialog belongs to the engine and remains open until
+  // its own callback runs. Other members cannot operate it.
+  render();
+  const d=modal();if(d){
+   if(modalOwner!==mySlot)d.setAttribute('data-net-wait','他のプレイヤーの応答を待っています…');
+   else d.removeAttribute('data-net-wait');
+  }
+ }
+ function draw(v){
+  if(!v||v.public.epoch!==room.createdAt||v.public.revision<(latest?.revision??-1))return;
+  const left=main.querySelector('.hand')?.scrollLeft??0,top=window.scrollY;
+  latest=v.public;privateView=v;
+  if(pending&&latest.acks?.[mySlot]===pending)pending=null;
+  if(!host){s=clone(v.model);render();}
+  else if(!busy)prepareHostView();
+  const hand=main.querySelector('.hand');if(hand)hand.scrollLeft=left;
+  if(Math.abs(window.scrollY-top)>2)window.scrollTo(0,top);
+  decorate();
  }
  function decorate(){
-  if(!latest)return;
-  const v=latest,selected=tally(v.votes||{},party);
-  main.inert=ended||!connected||busy;
+  if(!latest||!privateView)return;
+  const v=latest,m=privateView.model,dialog=privateView.dialog,prompt=privateView.prompt;
+  main.inert=ended||!connected||busy||!!dialog||!!prompt||privateView.waiting;
   partyText.textContent='ROOM '+code+' · '+(host?'HOST':'PLAYER')+' · '+jobs[party[me].role-1]+' ／ '+party.length+'人';
-  for(const e of main.querySelectorAll('[data-a]')){
-   const key=e.dataset.a;
-   let enabled=false;
-   if(v.screen==='formation'){
+  for(const el of main.querySelectorAll('[data-a]')){
+   const key=el.dataset.a;let enabled=false;
+   if(m.screen==='formation'){
     enabled=/^formcell[0-5]$/.test(key)&&!v.formationDone?.[mySlot]||key==='formdone';
-    if(key==='formdone')e.textContent=v.formationDone?.[mySlot]?'準備を解除':'配置確定';
-   }else if(v.screen==='map'){
+    if(key==='formdone')el.textContent=v.formationDone?.[mySlot]?'準備を解除':'配置確定';
+   }else if(m.screen==='map'){
     const n=Number(key.slice(4));
     enabled=/^node[1-7]$/.test(key)&&accessible(n)&&!s.cleared.includes(n);
-    if(key==='node'+v.votes?.[mySlot])e.setAttribute('data-net-vote','');else e.removeAttribute('data-net-vote');
+    if(key==='node'+v.votes?.[mySlot])el.setAttribute('data-net-vote','');else el.removeAttribute('data-net-vote');
+   }else if(m.screen==='battle'){
+    enabled=allowedAction(m,me,key,host,m)||key==='discardview';
+    // A native engine disabled button always stays disabled.
+    if(el.tagName==='BUTTON'){if(!el.hasAttribute('data-net-engine-disabled')&&!el.hasAttribute('data-net-disabled'))el.setAttribute('data-net-engine-disabled',el.disabled?'1':'0');if(el.getAttribute('data-net-engine-disabled')==='1')enabled=false;}
    }
-   if(!enabled)e.setAttribute('data-net-disabled','');else e.removeAttribute('data-net-disabled');
-   if(e.tagName==='BUTTON')e.disabled=!enabled;
+   if(!enabled)el.setAttribute('data-net-disabled','');else el.removeAttribute('data-net-disabled');
+   if(el.tagName==='BUTTON')el.disabled=!enabled;
+  }
+  // Non-target defense display must identify the real target, not the local role.
+  if(m.screen==='battle'&&m.phase==='defend'&&m.pending?.[0]!==me){
+   const defense=main.querySelector('[data-a="take"]')?.closest('section');
+   if(defense){defense.hidden=true;}
   }
   actions.replaceChildren();
-  if(v.screen==='formation'){
-   const ready=party.filter(m=>v.formationDone?.[m.slot]).length;
-   say(!connected?'再接続中…':'各自の配置を選択してください。配置確定 '+ready+'/'+party.length);
-  }else{
-   const count=party.filter(m=>Number.isInteger(v.votes?.[m.slot])).length;
-   const label=selected===null?'探索先に投票 '+count+'/'+party.length:'投票結果：マス '+selected+'（戦闘接続は次の更新）';
-   say(!connected?'再接続中…':label);
+  if(privateView.result==='defeat'){
+   const end=document.createElement('h2');end.textContent='YOU DIED';end.className='net-defeat';actions.append(end);
   }
-  if(pending&&connected)say('操作を同期しています…');
+  if(result||privateView.result)say((result||privateView.result)==='victory'?'VICTORY — 戦闘勝利。戦利品の同期は次回対応。':'YOU DIED — 敗北判定を共有しました。');
+  else if(m.screen==='formation')say('各自の配置を選択してください。配置確定 '+party.filter(q=>v.formationDone?.[q.slot]).length+'/'+party.length);
+  else if(m.screen==='map')say('探索先に投票 '+party.filter(q=>Number.isInteger(v.votes?.[q.slot])).length+'/'+party.length);
+  else if(m.phase==='defend'){const target=m.players[m.pending?.[0]];say(privateView.waiting?'応答待ち…':target?target.name+' が攻撃対象'+(m.pending[0]===me?' — 防御を選択':' — 防御待ち'):'ダメージ処理中');}
+  else if(m.phase==='player')say('PLAYER PHASE — 自分のアクションを選択');
+  else if(m.phase==='reveal'||m.phase==='resolved')say(host?'敵の行動を進めてください。':'敵の行動を待っています。');
+  else say('敵の行動を処理中…');
+  if(privateView.note)say(privateView.note);
+  if(privateView.waiting&&!privateView.result)say('他のプレイヤーの応答を待っています…');
+  if(!connected)say('再接続中…');else if(pending)say('操作を同期しています…');
+  // Render mirrored controls only for the addressed player. Text is inserted
+  // as textContent, never as executable markup.
+  if((dialog&&!host)||prompt){
+   const panel=document.createElement('section');panel.id='netdialog';actions.append(panel);
+   const add=(tag,t)=>{const e=document.createElement(tag);e.textContent=t;panel.append(e);return e;};
+   const b=(label,fn,disabled=false)=>{const e=add('button',label);e.disabled=disabled||!connected||!!pending;e.onclick=fn;};
+   if(prompt){add('h3','確認');add('p',prompt.text);b('キャンセル',()=>submit('confirm','no'));b('確定',()=>submit('confirm','yes'));}
+   else{
+    add('h3',dialog.title);dialog.text.forEach(t=>add('p',t));
+    dialog.checks.forEach((x,i)=>{const label=add('label','');const input=document.createElement('input');input.type='checkbox';input.checked=x.checked;input.disabled=x.disabled||!connected||!!pending;
+     label.append(input,document.createTextNode(x.label));input.onchange=()=>submit('dialog','check:'+i+':'+(input.checked?1:0));});
+    dialog.buttons.forEach((x,i)=>b(x.label,()=>submit('dialog','button:'+i,x.disabled),x.disabled));
+   }
+  }
+ }
+ function buildView(slot,projection,d){
+  const index=party.findIndex(x=>x.slot===slot);
+  const locked=!!d&&slot!==modalOwner;
+  return {public:projection,model:modelFor(s,index,editor(slot)),dialog:slot===modalOwner?d:null,
+   waiting:locked,prompt:prompts[slot]||null,note:notes[slot]||'',result};
  }
  async function publish(){
   const projection=publicView(s,room,party,revision,votes,formationDone,acks,layoutRev);
-  // Host-only persistence permits refresh without reshuffling.
-  await dbapi.set(ref('state'),{revision,public:JSON.stringify(projection),checkpoint:JSON.stringify({state:s,uid,votes,formationDone,acks,layoutRev})});
-  latest=projection;
+  const d=captureDialog();
+  // A pending modal is an in-memory engine continuation. Persist only the
+  // last completed engine state; a refresh safely returns to that boundary.
+  if((!d||result==='defeat')&&!window.saveBlocked0700?.())stable=JSON.stringify({state:s,uid,votes,formationDone,editors,seatRev,layoutRev,result,revision});
+  const views=Object.fromEntries(party.map(m=>[m.slot,JSON.stringify(buildView(m.slot,projection,d))]));
+  await dbapi.set(ref('state'),{revision,public:JSON.stringify(projection),checkpoint:stable,views});
+  latest=projection;privateView=JSON.parse(views[mySlot]);publishedScene=stateScene();
+ }
+ function applyDialog(value){
+  const d=modal();if(!d)return false;
+  const m=/^check:(\d+):([01])$/.exec(value),b=/^button:(\d+)$/.exec(value);
+  bypass=true;try{
+   if(m){const el=d.querySelectorAll('input[type=checkbox]')[Number(m[1])];if(!el||el.disabled)return false;el.checked=m[2]==='1';el.dispatchEvent(new Event('change',{bubbles:true}));return true;}
+   if(b){const el=d.querySelectorAll('button')[Number(b[1])];if(!el||el.disabled)return false;el.click();return true;}
+   return false;
+  }finally{bypass=false;}
  }
  async function process(slot,c){
   if(!readyHost||ended||!c||acks[slot]===c.id)return;
-  const index=party.findIndex(m=>m.slot===slot);
-  if(index<0)return;
-  busy=true;
+  const index=party.findIndex(m=>m.slot===slot);if(index<0)return;
+  busy=true;notes[slot]='';
   try{
+   const before=stateScene(),d=modal();let edited=false;
    if(validateCommand(c,revision,s.screen)){
-    if(c.type==='move'&&!formationDone[slot]){
-     // Existing formation action owns all position/swap behavior.
-     engineClick('formcell'+c.value,index);
-     // A moved party member must confirm again.
-     formationDone={};layoutRev=revision+1;
-    }else if(c.type==='ready'&&c.revision>=layoutRev){
+    if(c.type==='move'&&!formationDone[slot]&&s.screen==='formation'){
+     engineClick('formcell'+c.value,index,slot);formationDone={};layoutRev=revision+1;
+    }else if(c.type==='ready'&&c.revision>=layoutRev&&s.screen==='formation'){
      formationDone[slot]=Boolean(c.value);
-     if(party.every(m=>formationDone[m.slot]))engineClick('formdone',0);
-    }else if(c.type==='vote'&&accessible(c.value)&&!s.cleared.includes(c.value)){
+     if(party.every(m=>formationDone[m.slot]))engineClick('formdone',0,'0');
+    }else if(c.type==='vote'&&s.screen==='map'&&accessible(c.value)&&!s.cleared.includes(c.value)){
      votes[slot]=c.value;
+     const chosen=tally(votes,party);if(chosen!==null){engineClick('node'+chosen,0,'0');votes={};}
+    }else if(c.type==='dialog'&&d&&modalOwner===slot&&c.revision===revision){
+     // Preserve the original modal continuation and ownership.
+     s.active=index;setEditor(slot);edited=applyDialog(c.value);
+    }else if(c.type==='confirm'&&!d&&prompts[slot]&&c.scene===before){
+     const prompt=prompts[slot];delete prompts[slot];if(c.value==='yes'&&allowedAction(s,index,prompt.key,slot==='0',editor(slot))){edited=engineClick(prompt.key,index,slot,true);}
+    }else if(c.type==='engine'&&!d&&!prompts[slot]&&c.scene===before&&c.revision>=(seatRev[slot]||0)&&allowedAction(s,index,c.value,slot==='0',editor(slot))){
+     edited=engineClick(c.value,index,slot);
     }
    }
-   acks[slot]=c.id;revision++;s.active=me;await publish();
+   if(stateScene()!==before)cleanScene(before);
+   else if(edited)editors[slot]=readEditor(s);
+   markResult(before);
+   // Detect modal owner before switching the screen back to the host.
+   if(modal()){if(!modalOwner)modalOwner=result==='defeat'?'0':slot;}else modalOwner=null;
+   acks[slot]=c.id;seatRev[slot]=revision+1;revision++;
+   prepareHostView();await publish();
   }catch(e){ended=true;say('同期エラー。ページを再読み込みしてください。');console.error(e);}
-  finally{busy=false;if(!ended)drawPublic(latest);}
+  finally{busy=false;if(!ended&&privateView)draw(privateView);}
  }
  async function submit(type,value){
   if(!latest||pending||busy||!connected||ended)return;
   const id=crypto.randomUUID?.()||String(Date.now())+'-'+Math.random().toString(36).slice(2);
   pending=id;say('操作を同期しています…');
-  try{await dbapi.set(ref('commands/'+mySlot),{id,revision:latest.revision,type,value});}
+  try{await dbapi.set(ref('commands/'+mySlot),{id,revision:latest.revision,scene:latest.scene,type,value});}
   catch(e){pending=null;say('送信に失敗しました。もう一度お試しください。');console.warn(e);}
  }
- // Capture before existing handlers: only the host may execute accepted engine actions.
  document.addEventListener('click',e=>{
-  const el=actionOf(e);if(!el||!main.contains(el)||bypass)return;
+  if(bypass)return;
+  const d=modal();
+  if(host&&d?.contains(e.target)){
+   const button=e.target.closest('button'),check=e.target.closest('input[type=checkbox]');
+   if(!button&&!check)return;
+   e.preventDefault();e.stopImmediatePropagation();
+   if(modalOwner!==mySlot)return;
+   if(button&&!button.disabled)void submit('dialog','button:'+Array.from(d.querySelectorAll('button')).indexOf(button));
+   else if(check&&!check.disabled)void submit('dialog','check:'+Array.from(d.querySelectorAll('input[type=checkbox]')).indexOf(check)+':'+(check.checked?1:0));
+   return;
+  }
+  const el=actOf(e);if(!el||!main.contains(el))return;
+  const key=el.dataset.a;
+  if(key==='discardview'&&!el.disabled&&!main.inert&&s?.screen==='battle')return;
   e.preventDefault();e.stopImmediatePropagation();
   if(!latest||el.hasAttribute('data-net-disabled')||el.disabled)return;
-  const key=el.dataset.a;
   if(/^formcell[0-5]$/.test(key))void submit('move',Number(key.slice(8)));
   else if(key==='formdone')void submit('ready',latest.formationDone?.[mySlot]?0:1);
   else if(/^node[1-7]$/.test(key))void submit('vote',Number(key.slice(4)));
+  else if(s?.screen==='battle')void submit('engine',key);
  },true);
  dbapi.onValue(roomRef,snap=>{
   const r=snap.val();if(!r||r.createdAt!==room.createdAt||r.phase!=='started'||party.some(m=>r.seats?.[m.slot]?.uid!==room.seats[m.slot].uid)){
@@ -156,29 +291,33 @@ async function boot(){
  },()=>{ended=true;main.inert=true;say('ルームへの接続が終了しました。');});
  const presence=dbapi.child(dbapi.child(roomRef,'seats/'+mySlot),'online');
  dbapi.onValue(dbapi.ref(db,'.info/connected'),async snap=>{
-  connected=snap.val()===true;
-  if(connected&&!ended){try{await dbapi.onDisconnect(presence).set(false);await dbapi.set(presence,true);}catch(e){console.warn(e);}}
+  connected=snap.val()===true;if(connected&&!ended){try{await dbapi.onDisconnect(presence).set(false);await dbapi.set(presence,true);}catch(e){console.warn(e);}}
   if(latest)decorate();else if(!host)say('ホストの本編開始を待っています…');
  });
  if(host){
   const stored=(await dbapi.get(ref('state'))).val();
   if(stored){
-   const previous=JSON.parse(stored.checkpoint);
-   s=previous.state;uid=previous.uid;votes=previous.votes||{};formationDone=previous.formationDone||{};acks=previous.acks||{};revision=stored.revision;layoutRev=previous.layoutRev||0;
-   latest=JSON.parse(stored.public);
+   const previous=JSON.parse(stored.checkpoint),previousPublic=JSON.parse(stored.public);
+   s=previous.state;uid=previous.uid;votes=previous.votes||{};formationDone=previous.formationDone||{};editors=previous.editors||{};seatRev=previous.seatRev||{};acks=previousPublic.acks||{};revision=stored.revision+1;layoutRev=previous.layoutRev||0;result=previous.result||null;
+   // No asynchronous continuation survives reload; resume at last completed boundary.
+   if(s.phase==='evaded')s.phase='resolved';
+   if(previous.revision!==stored.revision)for(const m of party)notes[m.slot]='ホストが再接続しました。未確定の操作はやり直してください。';
+   stable=stored.checkpoint;prepareHostView();await publish();
   }else{
    config.count=party.length;config.map=room.map-1;config.mode='local';setup();
-   const choices=[...main.querySelectorAll('.job')];
-   if(choices.length!==party.length)throw Error('既存ゲームの設定画面と接続できません。');
+   const choices=[...main.querySelectorAll('.job')];if(choices.length!==party.length)throw Error('既存ゲームの設定画面と接続できません。');
    party.forEach((m,i)=>choices[i].value=String(m.role-1));
    start();if(s?.screen!=='formation')throw Error('既存ゲームを開始できません。');
-   s.active=me;await publish();
+   prepareHostView();await publish();
   }
-  readyHost=true;drawPublic(latest);
-  dbapi.onValue(ref('commands'),snap=>{
-   const commands=snap.val()||{};
-   for(const m of party)if(commands[m.slot])processing=processing.then(()=>process(m.slot,commands[m.slot])).catch(console.error);
-  });
- }else dbapi.onValue(ref('state/public'),snap=>{if(snap.exists())drawPublic(JSON.parse(snap.val()));},()=>{say('同期状態を読み込めません。ロビーから再接続してください。');});
+  readyHost=true;draw(privateView);
+  dbapi.onValue(ref('commands'),snap=>{const commands=snap.val()||{};for(const m of party)if(commands[m.slot])processing=processing.then(()=>process(m.slot,commands[m.slot])).catch(console.error);});
+  // The original engine can finish an asynchronous reveal animation itself.
+  setInterval(()=>{if(!busy&&connected&&!ended&&publishedScene!==stateScene()){
+   processing=processing.then(async()=>{if(busy||ended||publishedScene===stateScene())return;busy=true;try{cleanScene(publishedScene);markResult(publishedScene);revision++;prepareHostView();await publish();}finally{busy=false;if(privateView)draw(privateView);}}).catch(e=>{ended=true;say('同期エラー。ページを再読み込みしてください。');console.error(e);});
+  }},250);
+ }else dbapi.onValue(ref('state/views/'+mySlot),snap=>{
+   if(snap.exists())draw(JSON.parse(snap.val()));
+ },()=>{say('同期状態を読み込めません。ロビーから再接続してください。');});
 }
 if(typeof document!=='undefined')boot().catch(e=>{console.error(e);document.getElementById('netstatus').textContent='接続エラー：'+e.message;});

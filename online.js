@@ -7,9 +7,9 @@ const CONFIG = {
   appId: "1:30924627026:web:90fece39e533323e1e938b"
 };
 const SDK = "https://www.gstatic.com/firebasejs/13.5.1/";
-const PATH = "lobbies087";
+const PATH = "lobbies088";
 const TTL = 4 * 60 * 60 * 1000;
-const SESSION = "card-adventure-lobby-087";
+const SESSION = "card-adventure-lobby-088";
 const SLOT_IDS = ["0","1","2","3"];
 export const ROLES = Object.freeze({1:'騎士',2:'暗殺者',3:'伝令',4:'魔術師'});
 export const allReady = room => {

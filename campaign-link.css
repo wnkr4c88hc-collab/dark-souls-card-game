@@ -6,3 +6,11 @@
 #app[inert]{opacity:.45;pointer-events:none}#app [data-net-vote]{filter:drop-shadow(0 0 5px #d9b45b)}
 #app [data-net-vote] rect{stroke:#f6d78c;stroke-width:3}
 #app [data-net-disabled]{opacity:.45;cursor:not-allowed}
+#netdialog{flex:1 0 100%;border:1px solid #a68c58;border-radius:8px;background:#29241d;padding:14px;display:grid;gap:8px}
+#netdialog h3,#netdialog p{margin:0}#netdialog label{display:flex;align-items:center;gap:8px;padding:6px}
+#netdialog input{width:auto}#netdialog button{width:100%}
+dialog[data-net-wait]>*{visibility:hidden!important}
+dialog[data-net-wait]::after{content:attr(data-net-wait);position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:18px;background:#24221d;color:#e8dec9;pointer-events:none}
+dialog[data-net-wait]{pointer-events:none;min-height:130px}
+#app .net-phase-wait{color:#d4bd89;text-align:center;padding:8px}
+#netactions .net-defeat{flex:1 0 100%;text-align:center;color:#bd5046;font-size:28px;letter-spacing:.18em;margin:8px 0}
