@@ -1,4 +1,4 @@
-/* Original room and presence client. Includes original route voting, encounter preview, and standalone movement-sync test grid; no campaign data. */
+/* Original room and presence client. Includes original route voting, simple co-op combat, and a standalone movement-sync test grid; no campaign data. */
 const CONFIG = {
   apiKey: "AIzaSyA7CF6xLnZgezjaYTNuPVjK2GEAHD_qa_U",
   authDomain: "dark-souls-card-game-a53f9.firebaseapp.com",
@@ -7,9 +7,9 @@ const CONFIG = {
   appId: "1:30924627026:web:90fece39e533323e1e938b"
 };
 const SDK = "https://www.gstatic.com/firebasejs/13.5.1/";
-const PATH = "lobbies081";
+const PATH = "lobbies082";
 const TTL = 4 * 60 * 60 * 1000;
-const SESSION = "card-adventure-lobby-081";
+const SESSION = "card-adventure-lobby-082";
 const SLOT_IDS = ["0","1","2","3"];
 export const SPAWN = Object.freeze([0,3,12,15]);
 const GRID = 4;
@@ -51,6 +51,19 @@ export function encounterFor(room,route){
   if(!validEncounterPack(room?.encounters)||!Number.isInteger(route)||route<1||route>3)return null;
   const id=Math.floor(room.encounters/[100,10,1][route-1])%10;
   return {id,...ENCOUNTERS[id-1]};
+}
+export const STRIKE_DAMAGE=2;
+export function hpTable(encounter){
+  return Object.fromEntries([1,2,3].map(i=>[String(i),encounter?.enemies[i-1]?.hp||0]));
+}
+export function battleSummary(room){
+  const round=room?.round||1,result=room?.results?.[round];
+  const encounter=result?encounterFor(room,result.selected):null;
+  const enemies=encounter?encounter.enemies.map((enemy,i)=>{
+    const id=String(i+1),state=room.battles?.[round]?.[id];
+    return {id,...enemy,max:enemy.hp,hp:state?.hp??enemy.hp,rev:state?.rev||0,by:state?.by??null};
+  }):[];
+  return {round,result,encounter,enemies,won:enemies.length>0&&enemies.every(e=>e.hp===0)};
 }
 export const ballotChoice = (p,round) => {
   const v=p?.ballot;
@@ -140,19 +153,32 @@ export function createLobbyApi(sdk, db, uid, generate = randomCode) {
   }
   async function resolve(where,round,choice,counts){
     if(where.slot!=='0'||!Number.isInteger(round)||round<1||round>50||!ROUTES[choice])throw Error('invalid result');
-    return sdk.set(field(roomRef(where.code),'results/'+round),{selected:choice,counts:{'1':counts[1],'2':counts[2],'3':counts[3]}});
+    const snapshot=(await sdk.get(roomRef(where.code))).val();
+    const encounter=encounterFor(snapshot,choice);
+    if(!encounter||snapshot.round!==round)throw messageError('探索状況が変わりました。','stale');
+    return sdk.set(field(roomRef(where.code),'results/'+round),{selected:choice,counts:{'1':counts[1],'2':counts[2],'3':counts[3]},encounter:encounter.id,hp:hpTable(encounter)});
+  }
+  async function attack(where,round,enemyId,max){
+    if(!SLOT_IDS.includes(where.slot)||!Number.isInteger(round)||round<1||round>50||!['1','2','3'].includes(enemyId)||!Number.isInteger(max)||max<1||max>16)throw Error('invalid attack');
+    // Recompute from the latest HP whenever concurrent writes conflict. No optimistic damage.
+    const outcome=await sdk.runTransaction(field(roomRef(where.code),'battles/'+round+'/'+enemyId),old=>{
+      const hp=old?.hp??max,rev=old?.rev??0;
+      if(hp<=0)return undefined;
+      return {hp:Math.max(0,hp-STRIKE_DAMAGE),rev:rev+1,by:where.slot};
+    },{applyLocally:false});
+    return {committed:outcome.committed,state:outcome.snapshot.val()};
   }
   async function nextRound(where,round){
     if(where.slot!=='0'||!Number.isInteger(round)||round<1||round>=50)throw Error('invalid round');
     return sdk.set(field(roomRef(where.code),'round'),round+1);
   }
-  return {create,join,findMembership,roomRef,seatRef,onlineRef,chooseRole,setReady,setMap,start,move,vote,resolve,nextRound,
+  return {create,join,findMembership,roomRef,seatRef,onlineRef,chooseRole,setReady,setMap,start,move,vote,resolve,attack,nextRound,
     leave:where=>sdk.remove(where.slot==='0'?roomRef(where.code):seatRef(where.code,where.slot))};
 }
 
 async function boot(){
   const $=id=>document.getElementById(id);
-  const els=Object.fromEntries(['connection','connection-text','menu','room','nickname','code','create','join','retry','count','room-title','room-code','copy','seats','leave','message','setup','mission-map','map-note','roles','ready','start','start-note','started','summary','field-board','field-roster','field-status','page-title','explore-tab','field-tab','explore-panel','field-panel','route-info','vote-progress','routes','vote-roster','cancel-vote','vote-note','decision','route-result','next-round','vote-panel','encounter-panel','encounter-location','encounter-level','enemy-list','encounter-roster','encounter-note'].map(k=>[k,$(k)]));
+  const els=Object.fromEntries(['connection','connection-text','menu','room','nickname','code','create','join','retry','count','room-title','room-code','copy','seats','leave','message','setup','mission-map','map-note','roles','ready','start','start-note','started','summary','field-board','field-roster','field-status','page-title','explore-tab','field-tab','explore-panel','field-panel','route-info','vote-progress','routes','vote-roster','cancel-vote','vote-note','decision','route-result','next-round','vote-panel','encounter-panel','encounter-location','encounter-level','enemy-list','encounter-roster','encounter-note','battle-victory','battle-progress','battle-caption'].map(k=>[k,$(k)]));
   let connected=false,busy=false,api=null,user=null,db=null,sdk=null,current=null,room=null;
   let unsubscribe=null,disconnectHandle=null,epoch=0,presenceEpoch=0,serverOffset=0,restored=false,startInFlight=false;
   let activeTab='explore',pendingResult=null; 
@@ -179,11 +205,11 @@ async function boot(){
     const locked=room.phase!=='waiting'&&!startInFlight;
     els.setup.hidden=locked;els.started.hidden=!locked;
     els.room.dataset.phase=locked?'started':'waiting';
-    els['page-title'].textContent=locked?(activeTab==='explore'?(voteSummary(room).result&&pendingResult!==room.round?'ENCOUNTER':'ROUTE MAP'):'FIELD SYNC'):'ONLINE LOBBY';
+    els['page-title'].textContent=locked?(activeTab==='explore'?(voteSummary(room).result&&pendingResult!==room.round?(battleSummary(room).won?'VICTORY':'BATTLE'):'ROUTE MAP'):'FIELD SYNC'):'ONLINE LOBBY';
     els['room-title'].textContent=locked?'オンライン探索':current.slot==='0'?'ホスト待機ルーム':'待機ルーム';
     if(locked){
       els.summary.textContent='マップ '+room.map+' ／ '+(ROLES[me.role]||'未選択')+' ／ '+coordinate(me.pos);
-      els['explore-tab'].textContent=voteSummary(room).result&&pendingResult!==room.round?'戦闘準備':'探索マップ';
+      els['explore-tab'].textContent=voteSummary(room).result&&pendingResult!==room.round?'戦闘':'探索マップ';
       els['explore-tab'].setAttribute('aria-pressed',String(activeTab==='explore'));
       els['field-tab'].setAttribute('aria-pressed',String(activeTab==='field'));
       els['explore-panel'].hidden=activeTab!=='explore';els['field-panel'].hidden=activeTab!=='field';
@@ -258,7 +284,7 @@ async function boot(){
       const b=document.createElement('button');b.type='button';b.className='primary';b.textContent=ROUTES[choice]+' に決定';b.disabled=!open;
       b.onclick=()=>waitAction(async()=>{
         pendingResult=v.round;
-        try{await api.resolve({...current},v.round,choice,v.counts);say('全員が戦闘準備に移行しました。');}
+        try{await api.resolve({...current},v.round,choice,v.counts);say('戦闘開始！');}
         finally{pendingResult=null;}
       },'投票状況が変わりました。最新の集計を確認してください。');
       els['decision'].append(b);
@@ -266,23 +292,37 @@ async function boot(){
     els['next-round'].hidden=true;
   }
   function renderEncounter(me,v,result){
-    const encounter=encounterFor(room,result.selected);
+    const battle=battleSummary(room),encounter=battle.encounter;
     const host=current.slot==='0';
     const usable=connected&&!busy&&!expired()&&me.online===true;
     els['encounter-location'].textContent=ROUTES[result.selected]||'不明';
     els['encounter-level'].textContent=encounter?'Lv. '+encounter.level:'未抽選';
     els['encounter-level'].dataset.level=String(encounter?.level||0);
-    els['route-result'].textContent='探索 '+v.round+'回目 ／ マップ '+room.map+' ／ '+(result.counts?.[result.selected]||0)+'票で確定';
+    els['route-result'].textContent='探索 '+v.round+'回目 ／ マップ '+room.map;
+    els['battle-progress'].textContent='残り '+battle.enemies.filter(e=>e.hp>0).length+' / '+battle.enemies.length+' 体';
     els['enemy-list'].replaceChildren();
-    if(encounter)for(const [i,enemy] of encounter.enemies.entries()){
-      const card=document.createElement('article');card.className='encounter-enemy';
+    for(const [i,enemy] of battle.enemies.entries()){
+      const card=document.createElement('article');card.className='encounter-enemy battle-enemy';card.dataset.defeated=String(enemy.hp===0);
       const icon=document.createElement('span');icon.className='enemy-icon';icon.setAttribute('aria-hidden','true');icon.textContent=['◇','◈','◆'][i%3];
       const info=document.createElement('div');info.className='enemy-info';
       const name=document.createElement('strong');name.textContent=enemy.name;
-      const detail=document.createElement('small');detail.textContent='敵 '+(i+1)+' ／ 仮データ';
-      info.append(name,detail);
-      const hp=document.createElement('span');hp.className='enemy-hp';hp.textContent='HP '+enemy.hp;
-      card.append(icon,info,hp);els['enemy-list'].append(card);
+      const detail=document.createElement('small');
+      detail.textContent=enemy.hp===0?'撃破済み':enemy.rev>0?'最終攻撃：'+(room.seats?.[enemy.by]?.name||'退出したプレイヤー'):'敵 '+(i+1);
+      const hp=document.createElement('span');hp.className='enemy-hp';hp.textContent='HP '+enemy.hp+' / '+enemy.max;
+      const bar=document.createElement('div');bar.className='battle-hp-track';bar.setAttribute('role','progressbar');bar.setAttribute('aria-label',enemy.name+' のHP');bar.setAttribute('aria-valuemin','0');bar.setAttribute('aria-valuemax',String(enemy.max));bar.setAttribute('aria-valuenow',String(enemy.hp));
+      const fill=document.createElement('div');fill.className='battle-hp-fill';fill.style.width=(enemy.hp/enemy.max*100)+'%';bar.append(fill);
+      info.append(name,hp,bar,detail);
+      const button=document.createElement('button');button.type='button';button.className='attack-button';button.textContent=enemy.hp===0?'撃破':'攻撃 2';
+      button.setAttribute('aria-label',enemy.name+' '+(i+1)+'番を攻撃');
+      button.disabled=!usable||enemy.hp===0||battle.won;
+      button.onclick=()=>waitAction(async()=>{
+        const where={...current};
+        const outcome=await api.attack(where,battle.round,enemy.id,enemy.max);
+        if(!outcome.committed){say('この敵はすでに撃破されています。');return;}
+        const damage=Math.min(STRIKE_DAMAGE,enemy.max-(outcome.state.rev-1)*STRIKE_DAMAGE);
+        say(enemy.name+' に '+damage+' ダメージ'+(outcome.state.hp===0?' ／ 撃破！':''));
+      },'行動できません。探索状況または接続を確認してください。');
+      card.append(icon,info,button);els['enemy-list'].append(card);
     }
     els['encounter-roster'].replaceChildren();
     for(const {slot,p} of v.members){
@@ -291,9 +331,11 @@ async function boot(){
       const detail=document.createElement('small');detail.textContent=(ROLES[p.role]||'未選択')+' ・ '+coordinate(p.pos)+' ・ '+(p.online?'接続中':'切断中');
       item.append(name,detail);els['encounter-roster'].append(item);
     }
-    els['encounter-note'].textContent=!encounter?'エンカウントを読み込めませんでした。':'戦闘準備の同期テストです。次の探索でも同じ場所のエンカウントは固定です。';
-    els['next-round'].hidden=!host||v.round>=50;
-    els['next-round'].disabled=!usable;
+    els['battle-victory'].hidden=!battle.won;
+    els['battle-caption'].textContent=battle.won?'戦闘終了':'戦闘中';
+    els['encounter-note'].textContent=!encounter?'エンカウントを読み込めませんでした。':battle.won?(host?'全員の勝利を確認しました。次の探索へ進めます。':'勝利！ ホストの操作を待っています。'):'攻撃は1回につき最大2ダメージ。全員好きな順序で行動できます。';
+    els['next-round'].hidden=!battle.won||!host||v.round>=50;
+    els['next-round'].disabled=!usable||!battle.won;
   }
   function renderField(me){
     const board=els['field-board'],roster=els['field-roster'];
@@ -370,9 +412,9 @@ async function boot(){
       if(epoch!==myEpoch||!current)return;
       const data=snap.val();
       if(!data||memberSlot(data,user.uid)!==where.slot){clearRoom('ルームが終了しました。');return;}
-      const wasStarted=room?.phase==='started',oldRound=room?.round,oldResult=voteSummary(room).result;
+      const wasStarted=room?.phase==='started',oldRound=room?.round,oldResult=voteSummary(room).result,wasWon=battleSummary(room).won;
       room=data;
-      if(data.phase==='started'&&(!wasStarted||oldRound!==data.round||(!oldResult&&voteSummary(data).result)))activeTab='explore';
+      if(data.phase==='started'&&(!wasStarted||oldRound!==data.round||(!oldResult&&voteSummary(data).result)||(!wasWon&&battleSummary(data).won)))activeTab='explore';
       renderRoom();
       if(!wasStarted&&room.phase==='started'&&!startInFlight)say('探索マップに移行しました！');
       if(expired()){say('有効期限が過ぎました。退出して新しいルームを作成してください。');}
@@ -396,7 +438,7 @@ async function boot(){
     await api.vote({...current},room.round,0);say('投票を取り消しました。');
   },'既に確定されたか、投票を取り消せません。');
   els['next-round'].onclick=()=>waitAction(async()=>{
-    if(!current||!room||!voteSummary(room).result)return;
+    if(!current||!room||!battleSummary(room).won)return;
     await api.nextRound({...current},room.round);say('新しい投票を開始しました。');
   },'現在は次の投票を始められません。');
   els.ready.onclick=()=>waitAction(async()=>{const me=room?.seats?.[current?.slot];if(!me)return;await api.setReady({...current},!me.ready);say(me.ready?'準備完了を解除しました。':'準備完了！');},'準備状態を変更できませんでした。');

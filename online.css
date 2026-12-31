@@ -123,3 +123,19 @@ select{font:inherit;font-size:16px;background:#151613;border:1px solid var(--lin
 .enemy-hp{font-size:14px;color:#e1c78c;font-weight:650;white-space:nowrap}
 #encounter-note{line-height:1.5;margin:12px 0 6px}
 @media(max-width:380px){.encounter-head h3{font-size:20px}.enemy-info strong{font-size:13px}.enemy-icon{height:33px;width:33px;flex-basis:33px}.encounter-enemy{gap:7px;padding:10px 7px}}
+.battle-enemy-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:10px 0 7px}
+.battle-enemy-heading h4{margin:0}
+#battle-progress{color:var(--muted);font-size:12px}
+.battle-enemy{align-items:center;min-height:93px}
+.battle-enemy .enemy-hp{font-size:13px;line-height:1.1;letter-spacing:.02em}
+.battle-hp-track{height:6px;background:#161713;border:1px solid #514b3d;border-radius:3px;overflow:hidden}
+.battle-hp-fill{height:100%;background:linear-gradient(90deg,#9d4940,#c8715d);transition:width .2s ease}
+.attack-button{width:auto;min-width:72px;min-height:45px;flex:0 0 auto;margin:0;padding:8px 10px;background:#bfa367;color:#211b12;border:1px solid #d9b979;border-radius:6px;font-size:13px;white-space:nowrap}
+.attack-button:disabled{cursor:default;opacity:.45}
+.battle-enemy[data-defeated="true"]{background:#20211d;border-color:#44463e}
+.battle-enemy[data-defeated="true"] .enemy-icon,.battle-enemy[data-defeated="true"] .enemy-info{opacity:.55}
+.battle-enemy[data-defeated="true"] .attack-button{background:#30312a;color:#aaa99a;border-color:#55574c;opacity:1}
+.battle-victory{margin:14px 0 8px;padding:15px;border:1px solid #bb9c60;border-radius:7px;background:#38311f;text-align:center;display:flex;flex-direction:column;gap:5px;color:#eed69f}
+.battle-victory strong{letter-spacing:.18em;font:600 27px Georgia,serif}
+.battle-victory span{font-size:13px}
+@media(max-width:380px){.attack-button{min-width:64px;font-size:12px;padding-inline:7px}.battle-enemy .enemy-hp{font-size:12px}}
