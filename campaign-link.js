@@ -43,7 +43,45 @@ const fields=['action','selected','weapon','guard','mode063','guardMode064','ite
 export const emptyEditor=()=>({action:'',selected:[],weapon:null,guard:null,mode063:0,guardMode064:0,itemMode615:0,notice:''});
 export const readEditor=state=>({...emptyEditor(),...pick(state,fields)});
 export const sceneKey=state=>[state.screen,state.node??'-',state.round??'-',state.phase??'-',state.idx??'-',state.pending?.[0]??'-'].join('/');
-export const voteScene=(state,round)=>sceneKey(state)+(state.screen==='map'?'/vote/'+round:'');
+export const voteScene=(state,round)=>sceneKey(state)+(state.screen==='map'?'/vote/'+round:state.screen==='victory'?'/reward/'+round:'');
+// The shared reward panel is a projection of the installed engine's state.
+// Unopened rewards stay hidden in every member view, including the host's projection.
+export function rewardAction(state,key,host){
+ const r=state.reward;
+ if(state.screen!=='victory'||!r||!Array.isArray(r.cards)||!Array.isArray(r.open)||r.claimed)return false;
+ if(key==='rewardDraw622')return r.cards.length>0&&!r.dealt;
+ if(key==='rewardAll621')return !!r.dealt&&r.open.length<r.cards.length;
+ if(key==='return')return host&&r.open.length===r.cards.length;
+ const match=/^rewardReveal621_(\d+)$/.exec(key);
+ return !!match&&!!r.dealt&&Number(match[1])<r.cards.length&&!r.open.includes(Number(match[1]));
+}
+export function rewardVisual(previous,current,scene){
+ if(!current)return {next:null,deal:false,reveal:-1};
+ const next={scene,dealt:!!current.dealt,open:[...(current.open||[])]};
+ if(!previous||previous.scene!==scene)return {next,deal:false,reveal:-1};
+ const opened=next.open.filter(i=>!previous.open.includes(i));
+ return {next,deal:!previous.dealt&&next.dealt,reveal:opened.length===1?opened[0]:-1};
+}
+export function resultAfter(before,state,previous){
+ if(state.screen==='victory')return 'victory';
+ if(state.screen==='win')return 'win';
+ if(state.screen==='bonfire'||state.screen==='over'){
+  return /^(battle|victory)\//.test(before)||previous==='defeat'?'defeat':null;
+ }
+ return null;
+}
+export function sharedInventory(state){
+ const aggregate=cards=>{
+  const items=new Map();
+  for(const c of cards||[]){
+   if(typeof c?.n!=='string'||!c.n)continue;
+   items.set(c.n,(items.get(c.n)||0)+1);
+  }
+  return [...items].map(([name,count])=>({name,count})).sort((a,b)=>a.name.localeCompare(b.name,'ja'));
+ };
+ return {securedSouls:state.bank||0,pendingSouls:state.temp||0,
+  securedCards:aggregate(state.pool),pendingCards:aggregate(state.pendingLoot)};
+}
 const counts=n=>Array.from({length:n},()=>({}));
 export function publicView(state,room,party,revision,votes,formationDone,acks,layoutRev=0,voteRound=0){
  return {epoch:room.createdAt,revision,layoutRev,screen:state.screen,map:state.map,
@@ -82,6 +120,7 @@ export function validateCommand(c,revision,screen){
  return false;
 }
 export function allowedAction(state,index,key,host,editor){
+ if(state.screen==='victory')return rewardAction(state,key,host);
  if(state.screen!=='battle')return false;
  if(state.phase==='reveal')return host&&key==='reveal';
  if(state.phase==='resolved')return host&&key==='next';
@@ -109,19 +148,17 @@ async function boot(){
  const base=dbapi.ref(db,'campaign088/'+code+'/'+String(room.createdAt)),ref=path=>dbapi.child(base,path);
  let latest=null,privateView=null,revision=0,layoutRev=0,voteRound=0,votes={},formationDone={},acks={},editors={},seatRev={},notes={},prompts={};
  let busy=false,connected=false,ended=false,bypass=false,pending=null,processing=Promise.resolve(),readyHost=false;
- let modalOwner=null,stable=null,result=null,publishedScene='';
- const modal=()=>document.querySelector('dialog[open].ui-dialog:not(.ui-discard)');
+ let modalOwner=null,stable=null,result=null,publishedScene='',renderedReward=null,warehouseDialog=null;
+ const modal=()=>document.querySelector('dialog[open].ui-dialog:not(.ui-discard):not(.ui-net-inventory)');
  const editor=slot=>editors[slot]||emptyEditor();
  const actOf=e=>e.target.closest?.('[data-a]');
  const stateScene=()=>sceneKey(s);
  function setEditor(slot){Object.assign(s,emptyEditor(),editor(slot));}
  function cleanScene(before){
-  if(stateScene()!==before){editors={};prompts={};}
+  if(stateScene()!==before){editors={};prompts={};notes={};}
  }
  function markResult(before){
-  if(before.startsWith('battle/')&&s.screen!=='battle'){
-   result=s.screen==='victory'?'victory':'defeat';
-  }
+  result=resultAfter(before,s,result);
  }
  function engineClick(key,index,slot,confirmed=false){
   s.active=index;setEditor(slot);s.auto=false;render();
@@ -141,11 +178,39 @@ async function boot(){
    checks:[...d.querySelectorAll('input[type=checkbox]')].map(x=>({label:x.closest('label')?.textContent||'',checked:x.checked,disabled:x.disabled})),
    buttons:[...d.querySelectorAll('button')].map(b=>({label:b.textContent,disabled:b.disabled}))};
  }
- function prepareHostView(){
+ function closeWarehouse(){
+  if(!warehouseDialog)return;
+  const d=warehouseDialog;warehouseDialog=null;d.close();d.remove();
+ }
+ function showWarehouse(){
+  if(warehouseDialog?.open||privateView?.model.screen!=='map'||!privateView.inventory)return;
+  const inventory=privateView.inventory,d=document.createElement('dialog');
+  d.className='ui-dialog ui-net-inventory';d.setAttribute('aria-label','共有倉庫');
+  const add=(parent,tag,text)=>{const el=document.createElement(tag);el.textContent=text;parent.append(el);return el;};
+  add(d,'h2','倉庫');
+  for(const [title,souls,cards] of [['仮インベントリー',inventory.pendingSouls,inventory.pendingCards],['共有倉庫',inventory.securedSouls,inventory.securedCards]]){
+   const section=add(d,'section','');
+   add(section,'h3',title);add(section,'p','ソウル '+souls);
+   if(!cards.length)add(section,'p','アイテムなし');
+   for(const c of cards){const row=add(section,'div','');row.className='net-inventory-row';add(row,'span',c.name);add(row,'b','×'+c.count);}
+  }
+  const button=add(d,'button','閉じる');button.className='primary';button.onclick=closeWarehouse;
+  d.addEventListener('close',()=>{if(warehouseDialog===d)warehouseDialog=null;d.remove();});
+  document.body.append(d);warehouseDialog=d;d.showModal();
+ }
+ function renderWithReward(visual){
+  if(s.screen!=='map')closeWarehouse();
+  if(s.screen==='victory'&&s.reward&&visual){
+   s.reward.animateDeal=visual.deal;s.reward.lastReveal=visual.reveal;
+  }
+  render();
+  if(s.screen==='victory'&&s.reward&&visual){s.reward.animateDeal=false;s.reward.lastReveal=-1;}
+ }
+ function prepareHostView(visual){
   s.active=me;setEditor(mySlot);
   // The actual pending dialog belongs to the engine and remains open until
   // its own callback runs. Other members cannot operate it.
-  render();
+  renderWithReward(visual);
   const d=modal();if(d){
    d.querySelectorAll('input[type=checkbox]').forEach(decorateDialogChoice);
    if(modalOwner!==mySlot)d.setAttribute('data-net-wait','他のプレイヤーの応答を待っています…');
@@ -155,10 +220,12 @@ async function boot(){
  function draw(v){
   if(!v||v.public.epoch!==room.createdAt||v.public.revision<(latest?.revision??-1))return;
   const left=main.querySelector('.hand')?.scrollLeft??0,top=window.scrollY;
+  const visual=rewardVisual(renderedReward,v.model.screen==='victory'?v.model.reward:null,v.public.scene);
+  renderedReward=visual.next;
   latest=v.public;privateView=v;
   if(pending&&latest.acks?.[mySlot]===pending)pending=null;
-  if(!host){s=clone(v.model);render();}
-  else if(!busy)prepareHostView();
+  if(!host){s=clone(v.model);renderWithReward(visual);}
+  else if(!busy)prepareHostView(visual);
   const hand=main.querySelector('.hand');if(hand)hand.scrollLeft=left;
   if(Math.abs(window.scrollY-top)>2)window.scrollTo(0,top);
   decorate();
@@ -175,8 +242,10 @@ async function boot(){
     if(key==='formdone')el.textContent=v.formationDone?.[mySlot]?'準備を解除':'配置確定';
    }else if(m.screen==='map'){
     const n=Number(key.slice(4));
-    enabled=/^node[1-7]$/.test(key)&&accessible(n)&&!s.cleared.includes(n);
+    enabled=key==='inventory'||(/^node[1-7]$/.test(key)&&accessible(n)&&!s.cleared.includes(n));
     if(key==='node'+v.votes?.[mySlot])el.setAttribute('data-net-vote','');else el.removeAttribute('data-net-vote');
+   }else if(m.screen==='victory'){
+    enabled=rewardAction(m,key,host);
    }else if(m.screen==='battle'){
     enabled=allowedAction(m,me,key,host,m)||key==='discardview';
     // A native engine disabled button always stays disabled.
@@ -194,7 +263,11 @@ async function boot(){
   if(privateView.result==='defeat'){
    const end=document.createElement('h2');end.textContent='YOU DIED';end.className='net-defeat';actions.append(end);
   }
-  if(result||privateView.result)say((result||privateView.result)==='victory'?'VICTORY — 戦闘勝利。戦利品の同期は次回対応。':'YOU DIED — 敗北判定を共有しました。');
+  if(m.screen==='victory'){
+   const r=m.reward,complete=r.open.length===r.cards.length;
+   say(complete?(host?'戦利品を確認しました。獲得確定で探索へ戻れます。':'全公開済み。ホストの獲得確定を待っています。'):!r.dealt?'勝利！ 戦利品デッキをタップしてください。':'戦利品公開 '+r.open.length+'/'+r.cards.length+'（全員で共有）');
+  }else if(m.screen==='win')say('GAME CLEAR — 全員のクリア結果を同期しました。');
+  else if(privateView.result==='defeat')say('YOU DIED — 敗北判定を共有しました。');
   else if(m.screen==='formation')say('各自の配置を選択してください。配置確定 '+party.filter(q=>v.formationDone?.[q.slot]).length+'/'+party.length);
   else if(m.screen==='map')say('探索先に投票 '+party.filter(q=>Number.isInteger(v.votes?.[q.slot])).length+'/'+party.length);
   else if(m.phase==='defend'){const target=m.players[m.pending?.[0]];say(privateView.waiting?'応答待ち…':target?target.name+' が攻撃対象'+(m.pending[0]===me?' — 防御を選択':' — 防御待ち'):'ダメージ処理中');}
@@ -227,7 +300,7 @@ async function boot(){
   const index=party.findIndex(x=>x.slot===slot);
   const locked=!!d&&slot!==modalOwner;
   return {public:projection,model:modelFor(s,index,editor(slot)),dialog:slot===modalOwner?d:null,
-   waiting:locked,prompt:prompts[slot]||null,note:notes[slot]||'',result};
+   waiting:locked,prompt:prompts[slot]||null,note:notes[slot]||'',result,inventory:s.screen==='map'?sharedInventory(s):null};
  }
  async function publish(){
   const projection=publicView(s,room,party,revision,votes,formationDone,acks,layoutRev,voteRound);
@@ -280,9 +353,9 @@ async function boot(){
     }else if(c.type==='dialog'&&d&&modalOwner===slot&&c.revision===revision){
      // Preserve the original modal continuation and ownership.
      s.active=index;setEditor(slot);edited=applyDialog(c.value);
-    }else if(c.type==='confirm'&&!d&&prompts[slot]&&c.scene===before){
+    }else if(c.type==='confirm'&&!d&&prompts[slot]&&c.scene===voteScene(s,voteRound)){
      const prompt=prompts[slot];delete prompts[slot];if(c.value==='yes'&&allowedAction(s,index,prompt.key,slot==='0',editor(slot))){edited=engineClick(prompt.key,index,slot,true);}
-    }else if(c.type==='engine'&&!d&&!prompts[slot]&&c.scene===before&&c.revision>=(seatRev[slot]||0)&&allowedAction(s,index,c.value,slot==='0',editor(slot))){
+    }else if(c.type==='engine'&&!d&&!prompts[slot]&&c.scene===voteScene(s,voteRound)&&c.revision>=(seatRev[slot]||0)&&allowedAction(s,index,c.value,slot==='0',editor(slot))){
      edited=engineClick(c.value,index,slot);
     }
    }
@@ -339,11 +412,12 @@ async function boot(){
   if(/^formcell[0-5]$/.test(key))void submit('move',Number(key.slice(8)));
   else if(key==='formdone')void submit('ready',latest.formationDone?.[mySlot]?0:1);
   else if(/^node[1-7]$/.test(key))void submit('vote',Number(key.slice(4)));
-  else if(s?.screen==='battle')void submit('engine',key);
+  else if(key==='inventory'&&latest.screen==='map')showWarehouse();
+  else if(s?.screen==='battle'||s?.screen==='victory')void submit('engine',key);
  },true);
  dbapi.onValue(roomRef,snap=>{
   const r=snap.val();if(!r||r.createdAt!==room.createdAt||r.phase!=='started'||party.some(m=>r.seats?.[m.slot]?.uid!==room.seats[m.slot].uid)){
-   ended=true;main.inert=true;say('ルームを終了しました。ロビーに戻ってください。');
+   ended=true;closeWarehouse();main.inert=true;say('ルームを終了しました。ロビーに戻ってください。');
   }
  },()=>{ended=true;main.inert=true;say('ルームへの接続が終了しました。');});
  const presence=dbapi.child(dbapi.child(roomRef,'seats/'+mySlot),'online');

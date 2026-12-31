@@ -36,3 +36,11 @@ dialog[data-net-wait]{pointer-events:none;min-height:130px}
 .net-check-choice input:focus-visible + .net-check-mark{outline:2px solid #e9d4a4;outline-offset:3px}
 .net-check-choice input:disabled:not(:checked) + .net-check-mark{opacity:.45}
 .net-check-choice:has(input:disabled){cursor:default}
+
+/* Keep the revealed cards readable even when they no longer accept clicks. */
+#app .rewardcard621.opened621[data-net-disabled]{opacity:1;cursor:default}
+#app .rewarddeck621[data-net-disabled]{cursor:default}
+.ui-net-inventory section{margin:10px 0;padding:12px;border:1px solid #64563e;border-radius:6px;background:#24221d}
+.ui-net-inventory section h3{margin:0 0 8px;color:#dbc293}
+.net-inventory-row{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid #4b4131}
+.net-inventory-row b{white-space:nowrap;color:#d8c09a}
