@@ -1,4 +1,5 @@
 /* Transport adapter for the installed engine. No battle rules or card database. */
+import {captureFeedback,captureVisualState,visualBatch,hasVisuals,createOnlineEffects} from "./online-fx.js?v=0910";
 const SDK='https://www.gstatic.com/firebasejs/13.5.1/';
 const CONFIG={
  apiKey:'AIzaSyA7CF6xLnZgezjaYTNuPVjK2GEAHD_qa_U',
@@ -199,6 +200,26 @@ async function boot(){
  let latest=null,privateView=null,revision=0,layoutRev=0,voteRound=0,votes={},formationDone={},acks={},editors={},seatRev={},notes={},prompts={};
  let busy=false,connected=false,ended=false,bypass=false,pending=null,processing=Promise.resolve(),readyHost=false;
  let modalOwner=null,stable=null,result=null,publishedScene='',renderedReward=null,warehouseDialog=null;
+ // The host sends only the effect deltas of completed authoritative actions.
+ // Neither the engine's deck order nor another player's card identities are sent.
+ let previousFx=null,feedback=[],displayedScreen=null,visualRevision=null,victoryHold=null,forceEngineRender=false;
+ const effects=createOnlineEffects(main);
+ if(host){
+  window.combatFeedback048=e=>{const safe=captureFeedback(e);if(safe&&feedback.length<36)feedback.push(safe);};
+  const originalRender=render;
+  render=function(...args){
+   // Keep the last battle view until the final visual sequence ends. During
+   // an input transaction the real engine can still render to find its buttons.
+   if(s?.screen==='victory'&&displayedScreen==='battle'&&!forceEngineRender)return;
+   return originalRender.apply(this,args);
+  };
+ }
+ function stopVictoryHold(){
+  if(victoryHold){clearTimeout(victoryHold.timer);victoryHold=null;effects.clear();}
+ }
+ function safePlay(batch,winning=false){
+  try{return effects.play(batch,{victory:winning});}catch(e){console.warn('Visual feedback skipped',e);effects.clear();return 0;}
+ }
  const modal=()=>document.querySelector('dialog[open].ui-dialog:not(.ui-discard):not(.ui-net-inventory)');
  const editor=slot=>editors[slot]||emptyEditor();
  const actOf=e=>e.target.closest?.('[data-a],[data-ui-action="add-filler"]');
@@ -218,7 +239,7 @@ async function boot(){
    if(inCamp&&s.screen==='edit'&&key.startsWith('campFilter:')){
     const value=key.slice(11);if(!campFilters.includes(value))return false;s.filter=value;return true;
    }
-   render();
+   forceEngineRender=true;try{render();}finally{forceEngineRender=false;}
    const buttons=[...main.querySelectorAll('[data-a],[data-ui-action="add-filler"]')];
    const el=inCamp&&s.screen==='edit'?resolveCampButton(key,buttons,all(s.players[index]),s.pool):buttons.find(e=>buttonKey(e)===key);
    if(!el||el.disabled)return false;
@@ -280,21 +301,49 @@ async function boot(){
    else d.removeAttribute('data-net-wait');
   }
  }
- function draw(v){
+ function draw(v,afterVictory=false){
   if(!v||v.public.epoch!==room.createdAt||v.public.revision<(latest?.revision??-1))return;
+  const rev=v.public.revision;
+  if(victoryHold){
+   if(victoryHold.revision===rev&&!afterVictory)return;
+   stopVictoryHold();
+  }
+  const fresh=visualRevision!==rev;
+  const batch=fresh&&visualRevision!==null&&v.fx?.revision===rev?v.fx:null;
+  if(fresh)visualRevision=rev;
   const left=main.querySelector('.hand')?.scrollLeft??0,top=window.scrollY;
-  const visual=rewardVisual(renderedReward,v.model.screen==='victory'?v.model.reward:null,v.public.scene);
-  renderedReward=visual.next;
   latest=v.public;privateView=v;
   if(pending&&latest.acks?.[mySlot]===pending)pending=null;
+  // Display the final hit/dissolve before the reward panel on every member.
+  // No UI wait is part of the authoritative command queue.
+  if(!afterVictory&&displayedScreen==='battle'&&v.model.screen==='victory'&&hasVisuals(batch)){
+   main.inert=true;say('撃破演出中…');
+   const duration=safePlay(batch,true);
+   if(duration>0){
+    victoryHold={revision:rev,timer:setTimeout(()=>{
+     if(victoryHold?.revision!==rev)return;
+     stopVictoryHold();draw(v,true);
+    },duration)};
+    return;
+   }
+  }
+  if(v.model.screen!=='battle'&&displayedScreen==='battle')effects.clear();
+  const visual=rewardVisual(renderedReward,v.model.screen==='victory'?v.model.reward:null,v.public.scene);
+  renderedReward=visual.next;
+  displayedScreen=v.model.screen;
   if(!host){s=clone(v.model);renderWithReward(visual);}
   else if(!busy)prepareHostView(visual);
   const hand=main.querySelector('.hand');if(hand)hand.scrollLeft=left;
   if(Math.abs(window.scrollY-top)>2)window.scrollTo(0,top);
+  if(v.model.screen==='battle'){
+   if(hasVisuals(batch))safePlay(batch);
+   try{effects.remember();}catch(e){console.warn('Visual position cache skipped',e);}
+  }
   decorate();
  }
  function decorate(){
   if(!latest||!privateView)return;
+  if(victoryHold){main.inert=true;say('撃破演出中…');return;}
   const v=latest,m=privateView.model,dialog=privateView.dialog,prompt=privateView.prompt;
   main.inert=ended||!connected||busy||!!dialog||!!prompt||privateView.waiting;
   partyText.textContent='ROOM '+code+' · '+(host?'HOST':'PLAYER')+' · '+jobs[party[me].role-1]+' ／ '+party.length+'人';
@@ -368,10 +417,10 @@ async function boot(){
    }
   }
  }
- function buildView(slot,projection,d){
+ function buildView(slot,projection,d,fx){
   const index=party.findIndex(x=>x.slot===slot);
   const locked=!!d&&slot!==modalOwner;
-  return {public:projection,model:modelFor(s,index,editor(slot)),dialog:slot===modalOwner?d:null,
+  return {public:projection,model:modelFor(s,index,editor(slot)),fx,dialog:slot===modalOwner?d:null,
    waiting:locked,prompt:prompts[slot]||null,note:notes[slot]||'',result,inventory:['map','bonfire'].includes(s.screen)?{...sharedInventory(s),fillerName:typeof stamina!=='undefined'?stamina.find(c=>c.t==='remnant')?.n||'':''}:null};
  }
  async function publish(){
@@ -380,7 +429,9 @@ async function boot(){
   // A pending modal is an in-memory engine continuation. Persist only the
   // last completed engine state; a refresh safely returns to that boundary.
   if((!d||result==='defeat')&&!window.saveBlocked0700?.())stable=JSON.stringify({state:s,uid,votes,formationDone,editors,seatRev,layoutRev,voteRound,result,revision});
-  const views=Object.fromEntries(party.map(m=>[m.slot,JSON.stringify(buildView(m.slot,projection,d))]));
+  const nextFx=captureVisualState(s),events=feedback.splice(0);
+  const views=Object.fromEntries(party.map((m,i)=>[m.slot,JSON.stringify(buildView(m.slot,projection,d,visualBatch(previousFx,nextFx,events,i,revision)))]));
+  previousFx=nextFx;
   await dbapi.set(ref('state'),{revision,public:JSON.stringify(projection),checkpoint:stable,views});
   latest=projection;privateView=JSON.parse(views[mySlot]);publishedScene=stateScene();
  }
@@ -397,6 +448,7 @@ async function boot(){
   if(!readyHost||ended||!c||acks[slot]===c.id)return;
   const index=party.findIndex(m=>m.slot===slot);if(index<0)return;
   busy=true;notes[slot]='';
+  if(victoryHold&&s.screen==='victory'&&c.type==='engine'&&rewardAction(s,c.value,slot==='0')){stopVictoryHold();displayedScreen='victory';}
   try{
    const before=stateScene(),d=modal();let edited=false;
    if(validateCommand(c,revision,s.screen)){
@@ -444,7 +496,7 @@ async function boot(){
   finally{busy=false;if(!ended&&privateView)draw(privateView);}
  }
  async function submit(type,value){
-  if(!latest||pending||busy||!connected||ended)return;
+  if(!latest||pending||busy||!connected||ended||victoryHold)return;
   const id=crypto.randomUUID?.()||String(Date.now())+'-'+Math.random().toString(36).slice(2);
   pending=id;say('操作を同期しています…');
   actions.querySelector('#netdialog')?.querySelectorAll('button,input').forEach(el=>el.disabled=true);
@@ -495,7 +547,7 @@ async function boot(){
  },true);
  dbapi.onValue(roomRef,snap=>{
   const r=snap.val();if(!r||r.createdAt!==room.createdAt||r.phase!=='started'||party.some(m=>r.seats?.[m.slot]?.uid!==room.seats[m.slot].uid)){
-   ended=true;closeWarehouse();main.inert=true;say('ルームを終了しました。ロビーに戻ってください。');
+   ended=true;stopVictoryHold();effects.clear();closeWarehouse();main.inert=true;say('ルームを終了しました。ロビーに戻ってください。');
   }
  },()=>{ended=true;main.inert=true;say('ルームへの接続が終了しました。');});
  const presence=dbapi.child(dbapi.child(roomRef,'seats/'+mySlot),'online');

@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#171817">
-<title>オンラインロビー — Alpha 0.9.0</title>
+<title>オンラインロビー — Alpha 0.9.1</title>
 <link rel="stylesheet" href="online.css?v=0880">
 </head>
 <body>
 <main>
   <header>
     <a href="./index.html">‹ タイトルへ</a>
-    <span>Alpha 0.9.0</span>
+    <span>Alpha 0.9.1</span>
   </header>
   <h1>ONLINE LOBBY</h1>
   <div id="connection" class="connection" role="status"><span class="dot"></span><span id="connection-text">接続準備中</span></div>
@@ -33,6 +33,7 @@
     <div id="setup" class="setup" hidden>
       <label for="mission-map">マップ</label>
       <select id="mission-map" aria-label="マップ"><option value="1">マップ 1</option><option value="2">マップ 2</option><option value="3">マップ 3</option><option value="4">マップ 4</option></select>
+      <p id="map-bosses" class="map-boss-caption"></p>
       <p id="map-note" class="note"></p>
       <h3>自分の役職</h3>
       <div id="roles" class="role-grid" aria-label="役職選択"></div>
@@ -47,6 +48,7 @@
   <footer>ルームの有効期限：作成から4時間。<br>コードは一緒に遊ぶ人だけに共有してください。</footer>
 </main>
 <noscript>オンライン機能にはJavaScriptが必要です。</noscript>
-<script type="module" src="online.js?v=0900"></script>
+<script src="map-display.js?v=0910"></script>
+<script type="module" src="online.js?v=0910"></script>
 </body>
 </html>

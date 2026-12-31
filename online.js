@@ -90,7 +90,7 @@ export function shouldEnterJourney(room,connected,startInFlight,returning,manual
 }
 async function boot(){
   const $=id=>document.getElementById(id);
-  const els=Object.fromEntries(['connection','connection-text','menu','room','nickname','code','create','join','retry','count','room-title','room-code','copy','seats','leave','message','setup','mission-map','map-note','roles','ready','start','start-note','journey'].map(k=>[k,$(k)]));
+  const els=Object.fromEntries(['connection','connection-text','menu','room','nickname','code','create','join','retry','count','room-title','room-code','copy','seats','leave','message','setup','mission-map','map-bosses','map-note','roles','ready','start','start-note','journey'].map(k=>[k,$(k)]));
   // Remove the legacy ready panel even if a previous HTML response was cached.
   const legacy=$('started');
   if(legacy){
@@ -142,6 +142,7 @@ async function boot(){
     const usable=connected&&!busy&&!expired()&&me.online===true;
     const map=els['mission-map'];
     map.value=String(room.map);map.disabled=!host||!usable||!mapUnlocked(room);
+    globalThis.CardMapDisplay?.lobby(map,els['map-bosses']);
     els['map-note'].textContent=!host?'ホストがマップを選択します。':mapUnlocked(room)?'マップを選択してから準備完了にしてください。':'変更するには全員の準備完了を解除してください。';
     els.roles.replaceChildren();
     for(const [key,label] of Object.entries(ROLES)){
@@ -262,7 +263,7 @@ async function boot(){
       // A slow/disconnected network cannot hold navigation indefinitely.
       await Promise.race([disconnectHandle?.cancel()||Promise.resolve(),new Promise(resolve=>setTimeout(resolve,1500))]);
     }catch{}
-    if(current?.code===code&&epoch===mark)location.replace('./campaign-link.html?room='+code+'&v=0900');
+    if(current?.code===code&&epoch===mark)location.replace('./campaign-link.html?room='+code+'&v=0910');
   }
   els.journey.onclick=()=>void openJourney(true);
   try{

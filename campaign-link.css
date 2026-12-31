@@ -47,3 +47,17 @@ dialog[data-net-wait]{pointer-events:none;min-height:130px}
 
 /* The free filler is obtained from the shared deck-edit inventory. */
 #app .shoprow070:has([data-a="buyst8"]){display:none}
+
+/* Local, non-interactive visual feedback. No animation mutates campaign state. */
+.net-fx-layer{position:fixed;inset:0;z-index:8500;pointer-events:none;overflow:hidden}
+.net-fx-label,.net-fx-number,.net-fx-card,.net-fx-ghost,.net-fx-particle,.net-fx-bolt{position:absolute;box-sizing:border-box;pointer-events:none}
+.net-fx-label{background:#151512ed;border:1px solid #b8a078;border-radius:5px;padding:7px 12px;max-width:90vw;text-align:center;font-size:13px;white-space:normal;text-shadow:0 1px 3px #000;min-width:0;width:max-content;overflow-wrap:anywhere}
+.net-fx-number{font:bold clamp(18px,5vw,28px) Georgia,serif;text-shadow:0 2px 5px #000;white-space:nowrap}
+.net-fx-card{width:44px;height:60px;background:linear-gradient(145deg,#4a3d29,#171613);border:1px solid #dac7a5;border-radius:5px;color:#dac7a5;box-shadow:0 0 12px #b8a07866;display:grid;place-items:center;text-align:center;font-size:10px;padding:2px;overflow:hidden;z-index:2}
+.net-fx-ghost{background:#191916;border-radius:5px;border:1px solid #d8cdb6;overflow:hidden;display:grid;place-items:center;color:#fff;text-align:center;z-index:3}
+.net-fx-ghost button{opacity:1!important;display:flex;flex-direction:column;justify-content:center;align-items:center;background:#24231d;color:#e8dec9;border:1px solid #ad9978}
+.net-fx-ghost button *{color:inherit}
+.net-fx-particle{border-radius:50%;background:#fff;box-shadow:0 0 6px 1px #fff;z-index:4}
+.net-fx-bolt{width:10px;height:10px;border-radius:50%;background:#e5f7ff;box-shadow:0 0 15px 6px #91cfff}
+#app .net-fx-dead{color:transparent!important}#app .net-fx-dead>*{visibility:hidden!important}
+@media(max-width:420px){.net-fx-label{min-width:0;max-width:90vw;width:max-content}}
