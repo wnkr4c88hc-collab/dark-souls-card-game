@@ -6,8 +6,8 @@
     const w = document.createTreeWalker(app, NodeFilter.SHOW_TEXT);
     while (w.nextNode()) {
       const n = w.currentNode;
-      if (!n.nodeValue.includes('Alpha 0.9.1') && /Alpha (?:0\.7\.[56789]|0\.8\.[0123456789](?:\.\d+)?|0\.9\.\d+(?:\.\d+)?)/.test(n.nodeValue))
-        n.nodeValue = n.nodeValue.replace(/Alpha (?:0\.7\.[56789]|0\.8\.[0123456789](?:\.\d+)?|0\.9\.\d+(?:\.\d+)?)/g, 'Alpha 0.9.1');
+      if (!n.nodeValue.includes('Alpha 0.9.2') && /Alpha (?:0\.7\.[56789]|0\.8\.[0123456789](?:\.\d+)?|0\.9\.\d+(?:\.\d+)?)/.test(n.nodeValue))
+        n.nodeValue = n.nodeValue.replace(/Alpha (?:0\.7\.[56789]|0\.8\.[0123456789](?:\.\d+)?|0\.9\.\d+(?:\.\d+)?)/g, 'Alpha 0.9.2');
     }
     const newGame = app.querySelector('[data-a="setup"]');
     if (!newGame || app.querySelector('#online-launcher088')) return;
@@ -15,7 +15,7 @@
     b.id = 'online-launcher088';
     b.type = 'button';
     b.textContent = 'ONLINE MULTIPLAYER';
-    b.addEventListener('click', () => location.assign('./online.html?v=0910'));
+    b.addEventListener('click', () => location.assign('./online.html?v=0920'));
     newGame.after(b);
   }
   refresh();

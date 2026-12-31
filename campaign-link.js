@@ -1,5 +1,5 @@
 /* Transport adapter for the installed engine. No battle rules or card database. */
-import {captureFeedback,captureVisualState,visualBatch,hasVisuals,createOnlineEffects} from "./online-fx.js?v=0910";
+import {captureFeedback,captureVisualState,visualBatch,hasVisuals,createOnlineEffects} from "./online-fx.js?v=0920";
 const SDK='https://www.gstatic.com/firebasejs/13.5.1/';
 const CONFIG={
  apiKey:'AIzaSyA7CF6xLnZgezjaYTNuPVjK2GEAHD_qa_U',
@@ -111,6 +111,48 @@ export function resultAfter(before,state,previous){
  }
  return null;
 }
+// Sale listings and owned cards are different instances. A matching name alone
+// is never evidence of a duplicate: an independent reward may have that name.
+const inventoryId=c=>c?.id==null?null:String(c.id);
+export function warehouseCards(state,cards=state.pool){
+ // Before the first rest only temporary encounter rewards can exist.
+ // Purchases and deck editing are not available until that rest.
+ if(cards===state.pool&&state.rests===0)return [];
+ const listings=(state.shop||[]).filter(c=>c&&!c.sold);
+ const ids=new Set(listings.map(inventoryId).filter(id=>id!==null));
+ return (Array.isArray(cards)?cards:[]).filter(c=>{
+  if(!c)return false;
+  const id=inventoryId(c);
+  if(id!==null&&ids.has(id))return false;
+  // A copied offer may retain its sale metadata while getting a new ID.
+  // The engine's acquired item instances contain neither price nor sold.
+  return !listings.some(offer=>c===offer||
+   (c.price!==undefined&&c.price===offer.price&&c.n===offer.n&&c.t===offer.t));
+ });
+}
+export function sanitizeWarehouse(state){
+ if(!state)return;
+ state.pool=warehouseCards(state);
+ state.pendingLoot=warehouseCards(state,state.pendingLoot||[]);
+}
+// Only these already-owned instances and newly earned rewards can cross a
+// rest boundary. This protects even against copied listings with fresh IDs.
+export function warehouseBeforeRest(state){
+ return {rests:state.rests,owned:warehouseCards(state),pending:warehouseCards(state,state.pendingLoot||[])};
+}
+export function warehouseAfterRest(state,before,forced){
+ if(state.rests!==before.rests+1)return;
+ const allowed=[...before.owned,...(forced?[]:before.pending)];
+ if(state.bonfireReward075?.stage===state.rests+1&&state.bonfireReward075.card)
+  allowed.push(state.bonfireReward075.card);
+ const ids=new Set(allowed.map(inventoryId).filter(id=>id!==null)),refs=new Set(allowed),seen=new Set();
+ state.pool=warehouseCards(state).filter(c=>{
+  const id=inventoryId(c),key=id??c;
+  if(!(id!==null&&ids.has(id)||refs.has(c))||seen.has(key))return false;
+  seen.add(key);return true;
+ });
+ sanitizeWarehouse(state);
+}
 export function sharedInventory(state){
  const aggregate=cards=>{
   const items=new Map();
@@ -121,7 +163,7 @@ export function sharedInventory(state){
   return [...items].map(([name,count])=>({name,count})).sort((a,b)=>a.name.localeCompare(b.name,'ja'));
  };
  return {securedSouls:state.bank||0,pendingSouls:state.temp||0,
-  securedCards:aggregate(state.pool),pendingCards:aggregate(state.pendingLoot)};
+  securedCards:aggregate(warehouseCards(state)),pendingCards:aggregate(warehouseCards(state,state.pendingLoot||[]))};
 }
 const counts=n=>Array.from({length:n},()=>({}));
 export function publicView(state,room,party,revision,votes,formationDone,acks,layoutRev=0,voteRound=0,editors={}){
@@ -149,7 +191,7 @@ export function modelFor(state,index,editor){
   Object.assign(model,pick(state,['bonfireReward075','choice076']));
   if(model.screen==='shop')model.shop=clone(state.shop||[]);
   if(model.screen==='edit'){
-   model.pool=clone(state.pool||[]);
+   model.pool=clone(warehouseCards(state));
    const own=model.players[index];own.deck=editComposition(state.players[index]);own.hand=[];own.discard=[];
   }
  }
@@ -205,9 +247,19 @@ async function boot(){
  let previousFx=null,feedback=[],displayedScreen=null,visualRevision=null,victoryHold=null,forceEngineRender=false;
  const effects=createOnlineEffects(main);
  if(host){
+  const originalRest=rest;
+  rest=function(...args){
+   if(!s)return originalRest.apply(this,args);
+   sanitizeWarehouse(s);
+   const state=s,before=warehouseBeforeRest(state);
+   const result=originalRest.apply(this,args);
+   if(s===state)warehouseAfterRest(state,before,!!args[0]);
+   return result;
+  };
   window.combatFeedback048=e=>{const safe=captureFeedback(e);if(safe&&feedback.length<36)feedback.push(safe);};
   const originalRender=render;
   render=function(...args){
+   if(s)sanitizeWarehouse(s);
    // Keep the last battle view until the final visual sequence ends. During
    // an input transaction the real engine can still render to find its buttons.
    if(s?.screen==='victory'&&displayedScreen==='battle'&&!forceEngineRender)return;
@@ -424,6 +476,7 @@ async function boot(){
    waiting:locked,prompt:prompts[slot]||null,note:notes[slot]||'',result,inventory:['map','bonfire'].includes(s.screen)?{...sharedInventory(s),fillerName:typeof stamina!=='undefined'?stamina.find(c=>c.t==='remnant')?.n||'':''}:null};
  }
  async function publish(){
+  sanitizeWarehouse(s);
   const projection=publicView(s,room,party,revision,votes,formationDone,acks,layoutRev,voteRound,editors);
   const d=captureDialog();
   // A pending modal is an in-memory engine continuation. Persist only the
@@ -569,6 +622,9 @@ async function boot(){
    const choices=[...main.querySelectorAll('.job')];if(choices.length!==party.length)throw Error('既存ゲームの設定画面と接続できません。');
    party.forEach((m,i)=>choices[i].value=String(m.role-1));
    start();if(s?.screen!=='formation')throw Error('既存ゲームを開始できません。');
+   // A fresh room starts with no acquired stock; infinite filler is virtual.
+   // Never reset a resumed room or a player's starting deck.
+   s.pool=[];s.pendingLoot=[];
    prepareHostView();await publish();
   }
   readyHost=true;draw(privateView);
