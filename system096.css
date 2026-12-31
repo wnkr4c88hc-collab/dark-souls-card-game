@@ -1,0 +1,28 @@
+html,body,main{overflow-anchor:none}
+.nav096{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 12px}
+.nav096 button{flex:1 1 135px}
+.need096{display:flex;align-items:center;flex-wrap:wrap;gap:5px;padding:7px 9px;border:1px solid #796645;background:#252119;border-radius:5px;margin:7px 0;color:#e7d2a7}
+.need096>b{font-size:11px;margin-right:5px}
+.hand-cost096{display:flex;flex-direction:column;gap:2px;padding:3px 1px;color:#e4d0a6;font-size:10px}
+.hand-cost096>span{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:2px}
+.hand-cost096>span>b{font-size:9px;font-weight:bold}
+.hand-cost096 .deckchip069{min-width:13px;min-height:13px;width:auto;height:auto;font-size:10px;padding:1px 2px;line-height:1}
+.gem096{font-size:11px;font-weight:700;color:#e3c88b}
+.skill096{padding:9px;margin:8px 0;border:1px solid #655338;border-radius:6px;background:#2c261c;color:#e7d2a7}
+.skill096>small,.stam096>small{display:block;line-height:1.45;margin-top:4px;color:#c3b69b}
+.skill096 button{margin:4px 4px 0 0}
+.stam096{margin-top:8px;border-top:1px solid #594b33;padding:7px 0;font-size:12px;line-height:1.5;color:#dbcaab}
+.last096{border:1px solid #805d45;border-left:3px solid #bc7760;background:#38251f;color:#f0c4a9;padding:8px 10px;font-size:12px;margin:9px 0;border-radius:4px}
+.opening096{padding:14px;border-color:#9a7f51}
+.opening-hand096{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:12px 0}
+.opening-hand096 .playing{max-width:none;min-width:0;min-height:100px;display:flex;flex-direction:column;text-align:center;justify-content:space-between;padding:5px!important;overflow-wrap:anywhere}
+.opening-hand096 .art{height:28px}.opening-hand096 .cardname{font-size:12px}
+@media(min-width:700px){.opening-hand096{grid-template-columns:repeat(6,minmax(0,1fr))}}
+.ui-net-inventory .inv-card096{padding:9px;background:#29261f;border:1px solid #63563f;border-radius:5px;margin:7px 0}
+.ui-net-inventory .inv-card096 .net-inventory-row{border:0;padding:2px 0 6px}
+.ui-net-inventory .deckcost-line{gap:5px;grid-template-columns:25px 59px minmax(0,1fr)}
+.ui-net-inventory .deckcost-list{margin-top:6px}
+main[data-screen=inventory] .editrow{background:#302a21;border:1px solid #695b42;border-radius:5px 5px 0 0;margin:8px 0 0;padding:8px;display:flex;gap:7px;align-items:center}
+main[data-screen=inventory] .editrow + .deckcost-list{padding:6px;background:#27231d;border:1px solid #695b42;border-top:0;border-radius:0 0 5px 5px;margin:0 0 7px}
+
+.boost096{color:#eacb7b;font-size:10px;font-weight:700}

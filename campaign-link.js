@@ -1,5 +1,5 @@
 /* Transport adapter for the installed engine. No battle rules or card database. */
-import {captureFeedback,captureVisualState,visualBatch,hasVisuals,createOnlineEffects} from "./online-fx.js?v=0950";
+import {captureFeedback,captureVisualState,visualBatch,hasVisuals,createOnlineEffects} from "./online-fx.js?v=0960";
 const SDK='https://www.gstatic.com/firebasejs/13.5.1/';
 const CONFIG={
  apiKey:'AIzaSyA7CF6xLnZgezjaYTNuPVjK2GEAHD_qa_U',
@@ -61,8 +61,8 @@ export function campAction(state,key,host,editor,allBack=true){
   if(key==='reform'||key==='resume')return host&&allBack&&(key!=='resume'||!state.choice076);
   return host&&!!state.choice076&&(/^choice076:\d+$/.test(key)||key==='choice076-confirm');
  }
- if(page==='shop')return ['backfire','shopgear','shopst'].includes(key)||/^buy\d+$/.test(key)||/^buyst[0-7]$/.test(key);
- if(['backfire','editdeck','editstock','add-filler'].includes(key))return true;
+ if(page==='shop')return ['backfire','shopgear','shopst','camp096-stock','inventory'].includes(key)||/^buy\d+$/.test(key)||/^buyst[0-7]$/.test(key);
+ if(['backfire','editdeck','editstock','add-filler','camp096-shop','inventory'].includes(key))return true;
  if(key.startsWith('campFilter:'))return campFilters.includes(key.slice(11));
  return /^(add|remove|detail)\d+$/.test(key);
 }
@@ -158,9 +158,9 @@ export function sharedInventory(state){
   const items=new Map();
   for(const c of cards||[]){
    if(typeof c?.n!=='string'||!c.n)continue;
-   items.set(c.n,(items.get(c.n)||0)+1);
+   const key=c.t+'|'+c.n,entry=items.get(key)||{name:c.n,t:c.t,count:0};entry.count++;items.set(key,entry);
   }
-  return [...items].map(([name,count])=>({name,count})).sort((a,b)=>a.name.localeCompare(b.name,'ja'));
+  return [...items.values()].sort((a,b)=>a.name.localeCompare(b.name,'ja'));
  };
  return {securedSouls:state.bank||0,pendingSouls:state.temp||0,
   securedCards:aggregate(warehouseCards(state)),pendingCards:aggregate(warehouseCards(state,state.pendingLoot||[]))};
@@ -180,7 +180,7 @@ export function modelFor(state,index,editor){
   ...emptyEditor(),...clone(editor||{}),active:index,auto:false,preview:null,
   log:[],pool:[],shop:[],pendingLoot:[],
   players:state.players.map((p,i)=>({
-    ...pick(p,['name','pos','taunt','ready','hero','used','stagger','frost','poison','bleed','toxic','buff615','burn','status']),
+    ...pick(p,['name','pos','taunt','ready','hero','used','stagger','frost','poison','bleed','toxic','buff615','heroBoost096','burn','status']),
     used:clone(p.used||{}),
     deck:counts(p.deck.length),
     hand:i===index?clone(p.hand):counts(p.hand.length),
@@ -196,6 +196,10 @@ export function modelFor(state,index,editor){
   }
  }
  if(state.screen==='battle'){
+  if(state.phase==='mulligan096'){
+   const pending=state.mulligan096?.pending||[];
+   model.mulligan096={pending:pending.includes(index)?[index]:[],remaining:pending.length};
+  }
   model.enemies=state.enemies.map(e=>({...pick(e,['name','hp','max','pos','role','def','atk','slots','area','weakness','behavior','stagger','frost','poison','bleed','toxic','burn','status']),slots:[...(e.slots||[])]}));
   model.boss=state.boss?pick(state.boss,['name','stage']):null;
  }
@@ -215,12 +219,20 @@ export function validateCommand(c,revision,screen){
 export function allowedAction(state,index,key,host,editor){
  if(state.screen==='victory')return rewardAction(state,key,host);
  if(state.screen!=='battle')return false;
+ if(state.phase==='mulligan096')return !!state.mulligan096?.pending.includes(index)&&['mulligan096-redraw','mulligan096-keep'].includes(key);
  if(state.phase==='reveal')return host&&key==='reveal';
  if(state.phase==='resolved')return host&&key==='next';
  if(state.phase==='defend'){
-  return state.pending?.[0]===index&&(/^(card\d+|guard064_\d+|block|hero|take|cancelall)$/.test(key));
+  return state.pending?.[0]===index&&(/^(card\d+|guard064_\d+|block|take|cancelall)$/.test(key)||key==='hero'&&state.players[index]?.name==='騎士'&&!state.players[index]?.hero);
  }
  if(state.phase!=='player')return false;
+ const p=state.players[index];
+ if(key.startsWith('skill096-')){
+  if(!p||p.ready||p.hero)return false;
+  return p.name==='暗殺者'&&key==='skill096-boost'&&!p.used?.attack||
+   p.name==='魔術師'&&key==='skill096-draw'&&p.deck.length>=2||
+   p.name==='伝令'&&/^skill096-heal[0-3]$/.test(key)&&!!state.players[Number(key.at(-1))]?.discard.length;
+ }
  return /^(card\d+|enemy[0-5]|ready|exchange|move|cancel|cancelall|mode063_\d+|itemMode615_\d+|itemUse615_\d+)$/.test(key)||
    /^cell[0-5]$/.test(key)&&editor?.action==='move';
 }
@@ -315,20 +327,37 @@ async function boot(){
   if(!warehouseDialog)return;
   const d=warehouseDialog;warehouseDialog=null;d.close();d.remove();
  }
- function showWarehouse(){
-  if(warehouseDialog?.open||!['map','bonfire'].includes(latest?.screen)||!privateView.inventory)return;
-  const inventory=privateView.inventory,d=document.createElement('dialog');
-  d.className='ui-dialog ui-net-inventory';d.setAttribute('aria-label','共有倉庫');
+ function warehouseContent(d,inventory){
+  const top=d.scrollTop;
+  d.replaceChildren();
   const add=(parent,tag,text)=>{const el=document.createElement(tag);el.textContent=text;parent.append(el);return el;};
   add(d,'h2','倉庫');
   for(const [title,souls,cards] of [['仮インベントリー',inventory.pendingSouls,inventory.pendingCards],['共有倉庫',inventory.securedSouls,inventory.securedCards]]){
    const section=add(d,'section','');
    add(section,'h3',title);add(section,'p','ソウル '+souls);
    if(!cards.length)add(section,'p','アイテムなし');
-   for(const c of cards){const row=add(section,'div','');row.className='net-inventory-row';add(row,'span',c.name);add(row,'b','×'+c.count);}
-   if(title==='共有倉庫'&&inventory.fillerName){const row=add(section,'div','');row.className='net-inventory-row';add(row,'span',inventory.fillerName);add(row,'b','∞');}
+   for(const c of cards){
+    const block=add(section,'div','');block.className='inv-card096 deckrow069';
+    const row=add(block,'div','');row.className='net-inventory-row';
+    add(row,'span',globalThis.CardSystem096?.localize(c.name)||c.name);add(row,'b','×'+c.count);
+    const detail=globalThis.CardSystem096?.details(c);
+    if(detail){const body=add(block,'div','');body.innerHTML=detail;}
+   }
+   if(title==='共有倉庫'&&inventory.fillerName){
+    const block=add(section,'div','');block.className='inv-card096 deckrow069';
+    const row=add(block,'div','');row.className='net-inventory-row';add(row,'span',inventory.fillerName);add(row,'b','∞');
+    const detail=globalThis.CardSystem096?.details({name:inventory.fillerName,t:'remnant'});
+    if(detail){const body=add(block,'div','');body.innerHTML=detail;}
+   }
   }
   const button=add(d,'button','閉じる');button.className='primary';button.onclick=closeWarehouse;
+  d.scrollTop=top;
+ }
+ function showWarehouse(){
+  if(warehouseDialog?.open||!['map','bonfire'].includes(latest?.screen)||!privateView.inventory)return;
+  const d=document.createElement('dialog');
+  d.className='ui-dialog ui-net-inventory';d.setAttribute('aria-label','共有倉庫');
+  warehouseContent(d,privateView.inventory);
   d.addEventListener('close',()=>{if(warehouseDialog===d)warehouseDialog=null;d.remove();});
   document.body.append(d);warehouseDialog=d;d.showModal();
  }
@@ -364,7 +393,9 @@ async function boot(){
   const batch=fresh&&visualRevision!==null&&v.fx?.revision===rev?v.fx:null;
   if(fresh)visualRevision=rev;
   const left=main.querySelector('.hand')?.scrollLeft??0,top=window.scrollY;
+  const oldInventory=privateView?.inventory;
   latest=v.public;privateView=v;
+  if(warehouseDialog?.open&&v.inventory&&JSON.stringify(oldInventory)!==JSON.stringify(v.inventory))warehouseContent(warehouseDialog,v.inventory);
   if(pending&&latest.acks?.[mySlot]===pending)pending=null;
   // Display the final hit/dissolve before the reward panel on every member.
   // No UI wait is part of the authoritative command queue.
@@ -407,7 +438,7 @@ async function boot(){
    }else if(m.screen==='map'){
     const n=Number(key.slice(4));
     enabled=key==='inventory'||key==='node0'||(/^node[1-7]$/.test(key)&&accessible(n)&&!s.cleared.includes(n));
-    if(key==='node0')el.setAttribute('aria-label','篝火で休息する（投票）');
+    if(key==='node0')el.setAttribute('aria-label',m.rests===4?'ラストチャンス：休息すると終了（投票）':'篝火で休息する（投票）');
     if(key==='node'+v.votes?.[mySlot])el.setAttribute('data-net-vote','');else el.removeAttribute('data-net-vote');
    }else if(v.screen==='bonfire'){
     enabled=campAction(m,key,host,m,everyoneAtFire(party,Object.fromEntries(party.map(q=>[q.slot,{campPage:v.campPages?.[q.slot]}]))));
@@ -436,13 +467,14 @@ async function boot(){
   }else if(m.screen==='win')say('GAME CLEAR — 全員のクリア結果を同期しました。');
   else if(privateView.result==='defeat')say('YOU DIED — 敗北判定を共有しました。');
   else if(m.screen==='formation')say('各自の配置を選択してください。配置確定 '+party.filter(q=>v.formationDone?.[q.slot]).length+'/'+party.length);
-  else if(m.screen==='map')say((v.votes?.[mySlot]===0?'篝火で休息に投票（報酬確保・敵復活） ／ ':'探索先に投票 ')+party.filter(q=>Number.isInteger(v.votes?.[q.slot])).length+'/'+party.length);
+  else if(m.screen==='map')say((m.rests===4?'LAST CHANCE：休息すると終了 ／ ':'')+(v.votes?.[mySlot]===0?'篝火で休息に投票（報酬確保・敵復活） ／ ':'探索先に投票 ')+party.filter(q=>Number.isInteger(v.votes?.[q.slot])).length+'/'+party.length);
   else if(v.screen==='bonfire'){
    const back=party.filter(q=>!['shop','edit'].includes(v.campPages?.[q.slot])).length;
    if(m.screen==='shop')say('ショップ：ソウルと在庫は全員で共有');
    else if(m.screen==='edit')say('自分のデッキを編集（山札の並び順は非表示）');
    else say('篝火 '+Math.min(5,m.rests+1)+'/5 ／ 篝火に戻った人数 '+back+'/'+party.length+(m.choice076?' ／ 報酬選択はホストが操作':''));
   }else if(m.screen==='over')say('GAME OVER — 全員の結果を同期しました。');
+  else if(m.phase==='mulligan096')say(m.mulligan096?.pending.includes(me)?'攻撃カードなし：引き直しを選択してください。':'戦闘準備：残り '+(m.mulligan096?.remaining||0)+'人の選択待ち');
   else if(m.phase==='defend'){const target=m.players[m.pending?.[0]];say(privateView.waiting?'応答待ち…':target?target.name+' が攻撃対象'+(m.pending[0]===me?' — 防御を選択':' — 防御待ち'):'ダメージ処理中');}
   else if(m.phase==='player')say('PLAYER PHASE — 自分のアクションを選択');
   else if(m.phase==='reveal'||m.phase==='resolved')say(host?'敵の行動を進めてください。':'敵の行動を待っています。');
@@ -500,6 +532,7 @@ async function boot(){
  async function process(slot,c){
   if(!readyHost||ended||!c||acks[slot]===c.id)return;
   const index=party.findIndex(m=>m.slot===slot);if(index<0)return;
+  const campViewport=s.screen==='bonfire'?{page:campPage(editor(mySlot)),top:window.scrollY}:null;
   busy=true;notes[slot]='';
   if(victoryHold&&s.screen==='victory'&&c.type==='engine'&&rewardAction(s,c.value,slot==='0')){stopVictoryHold();displayedScreen='victory';}
   try{
@@ -544,7 +577,9 @@ async function boot(){
    // Detect modal owner before switching the screen back to the host.
    if(modal()){if(!modalOwner)modalOwner=result==='defeat'?'0':slot;}else modalOwner=null;
    acks[slot]=c.id;seatRev[slot]=revision+1;revision++;
-   prepareHostView();await publish();
+   prepareHostView();
+   if(campViewport&&s.screen==='bonfire'&&campPage(editor(mySlot))===campViewport.page&&typeof window.scrollTo==='function'&&Math.abs(window.scrollY-campViewport.top)>2)window.scrollTo(0,campViewport.top);
+   await publish();
   }catch(e){ended=true;say('同期エラー：'+String(e?.message||e).slice(0,120)+'。再読み込みしてください。');console.error(e);}
   finally{busy=false;if(!ended&&privateView)draw(privateView);}
  }

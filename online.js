@@ -263,7 +263,7 @@ async function boot(){
       // A slow/disconnected network cannot hold navigation indefinitely.
       await Promise.race([disconnectHandle?.cancel()||Promise.resolve(),new Promise(resolve=>setTimeout(resolve,1500))]);
     }catch{}
-    if(current?.code===code&&epoch===mark)location.replace('./campaign-link.html?room='+code+'&v=0950');
+    if(current?.code===code&&epoch===mark)location.replace('./campaign-link.html?room='+code+'&v=0960');
   }
   els.journey.onclick=()=>void openJourney(true);
   try{
