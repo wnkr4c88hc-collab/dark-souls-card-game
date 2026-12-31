@@ -16,6 +16,15 @@ export const tally=(votes,party)=>{
  const max=Math.max(...counts.values()),tied=[...counts].filter(([,n])=>n===max).map(([v])=>v);
  return tied.includes(votes['0'])?votes['0']:Math.min(...tied);
 };
+// The map nodes are SVG groups, not HTML buttons. Once the votes are
+// finalized, call the installed engine's encounter entry point directly.
+export function enterVotedRoute(chosen,engine){
+ if(!Number.isInteger(chosen)||chosen<1||chosen>7)return false;
+ if(engine.getScreen()!=='map')return false;
+ engine.enter(chosen);
+ engine.draw();
+ return engine.getScreen()==='battle';
+}
 const clone=v=>v===undefined?undefined:JSON.parse(JSON.stringify(v));
 const pick=(o,keys)=>Object.fromEntries(keys.filter(k=>o?.[k]!==undefined).map(k=>[k,clone(o[k])]));
 const fields=['action','selected','weapon','guard','mode063','guardMode064','itemMode615','notice'];
@@ -110,7 +119,7 @@ async function boot(){
   const oldConfirm=window.confirm,oldAlert=window.alert;
   window.confirm=message=>{if(confirmed)return true;prompts[slot]={key,text:String(message)};return false;};
   window.alert=message=>{notes[slot]=String(message);};
-  bypass=true;try{el.click();}finally{bypass=false;window.confirm=oldConfirm;window.alert=oldAlert;}
+  bypass=true;try{if(typeof el.click==='function')el.click();else el.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,view:window}));}finally{bypass=false;window.confirm=oldConfirm;window.alert=oldAlert;}
   return true;
  }
  function captureDialog(){
@@ -235,7 +244,13 @@ async function boot(){
      if(party.every(m=>formationDone[m.slot]))engineClick('formdone',0,'0');
     }else if(c.type==='vote'&&s.screen==='map'&&accessible(c.value)&&!s.cleared.includes(c.value)){
      votes[slot]=c.value;
-     const chosen=tally(votes,party);if(chosen!==null){engineClick('node'+chosen,0,'0');votes={};}
+     const chosen=tally(votes,party);
+     if(chosen!==null){
+      s.active=0;setEditor('0');s.auto=false;
+      const entered=enterVotedRoute(chosen,{getScreen:()=>s.screen,enter:n=>encounter(n),draw:()=>render()});
+      votes={};
+      if(!entered)for(const m of party)notes[m.slot]='この探索先へ進めませんでした。もう一度投票してください。';
+     }
     }else if(c.type==='dialog'&&d&&modalOwner===slot&&c.revision===revision){
      // Preserve the original modal continuation and ownership.
      s.active=index;setEditor(slot);edited=applyDialog(c.value);
@@ -252,7 +267,7 @@ async function boot(){
    if(modal()){if(!modalOwner)modalOwner=result==='defeat'?'0':slot;}else modalOwner=null;
    acks[slot]=c.id;seatRev[slot]=revision+1;revision++;
    prepareHostView();await publish();
-  }catch(e){ended=true;say('同期エラー。ページを再読み込みしてください。');console.error(e);}
+  }catch(e){ended=true;say('同期エラー：'+String(e?.message||e).slice(0,120)+'。再読み込みしてください。');console.error(e);}
   finally{busy=false;if(!ended&&privateView)draw(privateView);}
  }
  async function submit(type,value){
@@ -314,7 +329,7 @@ async function boot(){
   dbapi.onValue(ref('commands'),snap=>{const commands=snap.val()||{};for(const m of party)if(commands[m.slot])processing=processing.then(()=>process(m.slot,commands[m.slot])).catch(console.error);});
   // The original engine can finish an asynchronous reveal animation itself.
   setInterval(()=>{if(!busy&&connected&&!ended&&publishedScene!==stateScene()){
-   processing=processing.then(async()=>{if(busy||ended||publishedScene===stateScene())return;busy=true;try{cleanScene(publishedScene);markResult(publishedScene);revision++;prepareHostView();await publish();}finally{busy=false;if(privateView)draw(privateView);}}).catch(e=>{ended=true;say('同期エラー。ページを再読み込みしてください。');console.error(e);});
+   processing=processing.then(async()=>{if(busy||ended||publishedScene===stateScene())return;busy=true;try{cleanScene(publishedScene);markResult(publishedScene);revision++;prepareHostView();await publish();}finally{busy=false;if(privateView)draw(privateView);}}).catch(e=>{ended=true;say('同期エラー：'+String(e?.message||e).slice(0,120)+'。再読み込みしてください。');console.error(e);});
   }},250);
  }else dbapi.onValue(ref('state/views/'+mySlot),snap=>{
    if(snap.exists())draw(JSON.parse(snap.val()));
