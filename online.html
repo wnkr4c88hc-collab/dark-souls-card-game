@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#171817">
-<title>オンラインロビー — Alpha 0.7.7</title>
-<link rel="stylesheet" href="online.css?v=0770">
+<title>オンラインロビー — Alpha 0.7.8</title>
+<link rel="stylesheet" href="online.css?v=0780">
 </head>
 <body>
 <main>
   <header>
     <a href="./index.html">‹ タイトルへ</a>
-    <span>Alpha 0.7.7</span>
+    <span>Alpha 0.7.8</span>
   </header>
   <h1>ONLINE LOBBY</h1>
   <div id="connection" class="connection" role="status"><span class="dot"></span><span id="connection-text">接続準備中</span></div>
@@ -30,13 +30,28 @@
     <div class="room-head"><h2 id="room-title">待機ルーム</h2><span id="count">0 / 4</span></div>
     <div class="room-code"><span id="room-code"></span><button id="copy" class="small">コピー</button></div>
     <ul id="seats" aria-label="参加者"></ul>
-    <p class="note">通信テスト版：戦闘開始・役職選択は次のアップデートで対応。</p>
+    <div id="setup" class="setup" hidden>
+      <label for="mission-map">マップ</label>
+      <select id="mission-map" aria-label="マップ"><option value="1">マップ 1</option><option value="2">マップ 2</option><option value="3">マップ 3</option><option value="4">マップ 4</option></select>
+      <p id="map-note" class="note"></p>
+      <h3>自分の役職</h3>
+      <div id="roles" class="role-grid" aria-label="役職選択"></div>
+      <button id="ready" class="primary" disabled>準備完了</button>
+      <button id="start" class="start" hidden disabled>ゲーム開始</button>
+      <p id="start-note" class="note"></p>
+    </div>
+    <div id="started" class="started" hidden>
+      <h3>START READY</h3>
+      <p>全員の開始設定が同期されました。</p>
+      <p id="summary"></p>
+      <p class="note">このバージョンのテストはここまで。戦闘への移行は次回対応。</p>
+    </div>
     <button id="leave">退出する</button>
   </section>
   <p id="message" role="status" aria-live="polite"></p>
   <footer>ルームの有効期限：作成から4時間。<br>コードは一緒に遊ぶ人だけに共有してください。</footer>
 </main>
 <noscript>オンライン機能にはJavaScriptが必要です。</noscript>
-<script type="module" src="online.js?v=0770"></script>
+<script type="module" src="online.js?v=0780"></script>
 </body>
 </html>
