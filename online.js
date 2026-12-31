@@ -90,10 +90,25 @@ export function shouldEnterJourney(room,connected,startInFlight,returning,manual
 }
 async function boot(){
   const $=id=>document.getElementById(id);
-  const els=Object.fromEntries(['connection','connection-text','menu','room','nickname','code','create','join','retry','count','room-title','room-code','copy','seats','leave','message','setup','mission-map','map-note','roles','ready','start','start-note','started','summary'].map(k=>[k,$(k)]));
+  const els=Object.fromEntries(['connection','connection-text','menu','room','nickname','code','create','join','retry','count','room-title','room-code','copy','seats','leave','message','setup','mission-map','map-note','roles','ready','start','start-note','journey'].map(k=>[k,$(k)]));
+  // Remove the legacy ready panel even if a previous HTML response was cached.
+  const legacy=$('started');
+  if(legacy){
+    if(els.journey&&legacy.contains(els.journey))legacy.before(els.journey);
+    legacy.remove();
+  }
+  els.journey.hidden=true;
   let connected=false,busy=false,api=null,user=null,db=null,sdk=null,current=null,room=null;
   let unsubscribe=null,disconnectHandle=null,epoch=0,presenceEpoch=0,serverOffset=0,restored=false,startInFlight=false,entering=false;
   let returning=new URLSearchParams(location.search).get("from")==="campaign";
+  function clearReturning(){
+    returning=false;
+    const url=new URL(location.href);
+    if(url.searchParams.has('from')){
+      url.searchParams.delete('from');
+      history.replaceState(null,'',url.href);
+    }
+  }
   const say=text=>{els.message.textContent=text;};
   const status=(state,text)=>{els.connection.dataset.state=state;els['connection-text'].textContent=text;};
   const save=p=>{try{p?sessionStorage.setItem(SESSION,JSON.stringify(p)):sessionStorage.removeItem(SESSION);}catch{}};
@@ -106,20 +121,21 @@ async function boot(){
   const showMenu=()=>{els.room.hidden=true;els.menu.hidden=false;controls();};
   function clearRoom(message){
     epoch++;presenceEpoch++;unsubscribe?.();unsubscribe=null;disconnectHandle=null;
-    current=null;room=null;entering=false;returning=false;save(null);showMenu();if(message)say(message);
+    current=null;room=null;entering=false;clearReturning();save(null);showMenu();if(message)say(message);
   }
   const expired=()=>!!room&&Number(room.createdAt)+TTL<=Date.now()+serverOffset;
   function renderSetup(){
-    if(!current||!room){els.setup.hidden=true;els.started.hidden=true;return;}
+    if(!current||!room){els.setup.hidden=true;els.journey.hidden=true;return;}
     const me=room.seats?.[current.slot];
-    if(!me){els.setup.hidden=true;els.started.hidden=true;return;}
+    if(!me){els.setup.hidden=true;els.journey.hidden=true;return;}
     const host=current.slot==='0';
     const locked=room.phase==='started';
-    els.setup.hidden=locked;
-    els.started.hidden=!locked||!returning||entering;
+    if(!locked&&returning)clearReturning();
+    els.setup.hidden=locked||entering;
+    els.journey.hidden=!locked||!returning||entering;
     if(locked){
-      if(returning&&!entering)els.summary.textContent='マップ '+room.map+' ／ '+(ROLES[me.role]||'未選択');
-      else say('ゲーム画面へ移動中…');
+      if(entering){els.room.hidden=true;return;}
+      if(!returning)say('ゲーム画面へ移動中…');
       if(shouldEnterJourney(room,connected,startInFlight,returning)&&!expired())void openJourney();
       return;
     }
@@ -204,11 +220,23 @@ async function boot(){
   }
   els['mission-map'].onchange=()=>{const map=Number(els['mission-map'].value);return waitAction(async()=>{await api.setMap({...current},map);say('マップを変更しました。');},'準備状態が変わりました。全員の準備を解除してから変更してください。');};
   els.ready.onclick=()=>waitAction(async()=>{const me=room?.seats?.[current?.slot];if(!me)return;await api.setReady({...current},!me.ready);say(me.ready?'準備完了を解除しました。':'準備完了！');},'準備状態を変更できませんでした。');
-  els.start.onclick=()=>waitAction(async()=>{if(!current||!allReady(room))return;startInFlight=true;try{await api.start({...current});say('ゲーム開始設定が同期されました！');}finally{startInFlight=false;}},'参加状況が変わりました。全員の準備完了を確認してください。');
+  els.start.onclick=()=>waitAction(async()=>{
+    if(!current||current.slot!=='0'||!allReady(room)||room.phase!=='waiting')return;
+    const where={...current},mark=epoch;
+    startInFlight=true;
+    try{await api.start(where);}
+    finally{startInFlight=false;}
+    // A successful Firebase write is the host's authoritative start signal.
+    // Do not depend on the phase listener arriving before the write resolves.
+    if(epoch!==mark||current?.code!==where.code||!room)return;
+    clearReturning();
+    room={...room,phase:'started'};
+    void openJourney();
+  },'参加状況が変わりました。全員の準備完了を確認してください。');
   els.code.addEventListener('input',()=>{els.code.value=els.code.value.replace(/[^0-9]/g,'').slice(0,6);});
   const name=()=>els.nickname.value.trim();
-  els.create.onclick=()=>waitAction(async()=>{const where=await api.create(name());returning=false;activate(where);say('ルームコードを共有しましょう。');});
-  els.join.onclick=()=>waitAction(async()=>{const where=await api.join(els.code.value,name());returning=false;activate(where);say('ルームに参加しました。');});
+  els.create.onclick=()=>waitAction(async()=>{const where=await api.create(name());clearReturning();activate(where);say('ルームコードを共有しましょう。');});
+  els.join.onclick=()=>waitAction(async()=>{const where=await api.join(els.code.value,name());clearReturning();activate(where);say('ルームに参加しました。');});
   els.leave.onclick=()=>{
     if(!current||busy||!connected)return;
     if(current.slot==='0'&&!confirm('ルームを終了しますか？ 全員が退出します。'))return;
@@ -228,15 +256,15 @@ async function boot(){
   async function openJourney(manual=false){
     if(entering||!current||expired()||!shouldEnterJourney(room,connected,startInFlight,returning,manual))return;
     entering=true;const code=current.code,mark=epoch;
-    ++presenceEpoch;els.setup.hidden=true;els.started.hidden=true;els.leave.disabled=true;
+    ++presenceEpoch;els.setup.hidden=true;els.journey.hidden=true;els.room.hidden=true;els.leave.disabled=true;
     say('ゲーム画面へ移動中…');
     try{
       // A slow/disconnected network cannot hold navigation indefinitely.
       await Promise.race([disconnectHandle?.cancel()||Promise.resolve(),new Promise(resolve=>setTimeout(resolve,1500))]);
     }catch{}
-    if(current?.code===code&&epoch===mark)location.replace('./campaign-link.html?room='+code);
+    if(current?.code===code&&epoch===mark)location.replace('./campaign-link.html?room='+code+'&v=0883');
   }
-  $('journey').onclick=()=>void openJourney(true);
+  els.journey.onclick=()=>void openJourney(true);
   try{
     status('loading','Firebaseに接続中…');
     const [core,authSdk,databaseSdk]=await Promise.all([
