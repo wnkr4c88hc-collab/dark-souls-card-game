@@ -1,4 +1,4 @@
-/* Original room and presence client. No game, card or campaign data is stored. */
+/* Original room and presence client. Includes a standalone movement-sync test grid; no campaign data. */
 const CONFIG = {
   apiKey: "AIzaSyA7CF6xLnZgezjaYTNuPVjK2GEAHD_qa_U",
   authDomain: "dark-souls-card-game-a53f9.firebaseapp.com",
@@ -7,10 +7,20 @@ const CONFIG = {
   appId: "1:30924627026:web:90fece39e533323e1e938b"
 };
 const SDK = "https://www.gstatic.com/firebasejs/13.5.1/";
-const PATH = "lobbies078";
+const PATH = "lobbies079";
 const TTL = 4 * 60 * 60 * 1000;
-const SESSION = "card-adventure-lobby-078";
+const SESSION = "card-adventure-lobby-079";
 const SLOT_IDS = ["0","1","2","3"];
+export const SPAWN = Object.freeze([0,3,12,15]);
+const GRID = 4;
+export const adjacent = (a,b) => Number.isInteger(a)&&Number.isInteger(b)&&a>=0&&b>=0&&a<16&&b<16&&Math.abs(a%GRID-b%GRID)+Math.abs(Math.floor(a/GRID)-Math.floor(b/GRID))===1;
+export function legalMove(room,slot,pos){
+  const me=room?.seats?.[slot];
+  return room?.phase==='started' && me?.online===true && adjacent(me.pos,pos) &&
+    SLOT_IDS.every(i=>i===slot||room.seats?.[i]?.pos!==pos);
+}
+const slotColor=['#b8c1b9','#b4a3c7','#c2a58a','#86a7bb'];
+const coordinate=pos=>String.fromCharCode(65+pos%GRID)+String(1+Math.floor(pos/GRID));
 export const ROLES = Object.freeze({1:'騎士',2:'暗殺者',3:'伝令',4:'魔術師'});
 export const allReady = room => {
   const members=SLOT_IDS.map(i=>room?.seats?.[i]).filter(Boolean);
@@ -29,14 +39,14 @@ export function createLobbyApi(sdk, db, uid, generate = randomCode) {
   const roomRef = code => sdk.ref(db,PATH+'/'+code);
   const seatRef = (code,slot) => sdk.ref(db,PATH+'/'+code+'/seats/'+slot);
   const onlineRef = (code,slot) => sdk.ref(db,PATH+'/'+code+'/seats/'+slot+'/online');
-  const participant = name => ({uid,name,joinedAt:sdk.serverTimestamp(),online:false,role:0,ready:false});
+  const participant = (name,slot) => ({uid,name,joinedAt:sdk.serverTimestamp(),online:false,role:0,ready:false,pos:SPAWN[Number(slot)]});
   async function create(name) {
     if (!nameValid(name)) throw messageError('プレイヤー名は1〜20文字で入力してください。','bad-name');
     for(let i=0;i<5;i++){
       const code=generate();
       if(!codeValid(code)) throw Error('invalid code generator');
       try {
-        await sdk.set(roomRef(code),{hostUid:uid,createdAt:sdk.serverTimestamp(),phase:'waiting',map:1,seats:{'0':participant(name)}});
+        await sdk.set(roomRef(code),{hostUid:uid,createdAt:sdk.serverTimestamp(),phase:'waiting',map:1,seats:{'0':participant(name,'0')}});
         return {code,slot:'0'};
       } catch(e){ if(!permission(e))throw e; }
     }
@@ -58,7 +68,7 @@ export function createLobbyApi(sdk, db, uid, generate = randomCode) {
     // No public room reads: claim one vacant server-enforced seat at a time.
     for(const slot of SLOT_IDS.slice(1)){
       try {
-        await sdk.set(seatRef(code,slot),participant(name));
+        await sdk.set(seatRef(code,slot),participant(name,slot));
         return {code,slot};
       }catch(e){if(!permission(e))throw e;}
     }
@@ -81,13 +91,17 @@ export function createLobbyApi(sdk, db, uid, generate = randomCode) {
     if(where.slot!=='0')throw messageError('ホストのみ開始できます。','bad-host');
     return sdk.set(field(roomRef(where.code),'phase'),'started');
   }
-  return {create,join,findMembership,roomRef,seatRef,onlineRef,chooseRole,setReady,setMap,start,
+  async function move(where,pos){
+    if(!Number.isInteger(pos)||pos<0||pos>15)throw messageError('移動先が範囲外です。','bad-pos');
+    return sdk.set(field(seatRef(where.code,where.slot),'pos'),pos);
+  }
+  return {create,join,findMembership,roomRef,seatRef,onlineRef,chooseRole,setReady,setMap,start,move,
     leave:where=>sdk.remove(where.slot==='0'?roomRef(where.code):seatRef(where.code,where.slot))};
 }
 
 async function boot(){
   const $=id=>document.getElementById(id);
-  const els=Object.fromEntries(['connection','connection-text','menu','room','nickname','code','create','join','retry','count','room-title','room-code','copy','seats','leave','message','setup','mission-map','map-note','roles','ready','start','start-note','started','summary'].map(k=>[k,$(k)]));
+  const els=Object.fromEntries(['connection','connection-text','menu','room','nickname','code','create','join','retry','count','room-title','room-code','copy','seats','leave','message','setup','mission-map','map-note','roles','ready','start','start-note','started','summary','field-board','field-roster','field-status','page-title'].map(k=>[k,$(k)]));
   let connected=false,busy=false,api=null,user=null,db=null,sdk=null,current=null,room=null;
   let unsubscribe=null,disconnectHandle=null,epoch=0,presenceEpoch=0,serverOffset=0,restored=false,startInFlight=false;
   const say=text=>{els.message.textContent=text;};
@@ -106,14 +120,18 @@ async function boot(){
   }
   const expired=()=>!!room&&Number(room.createdAt)+TTL<=Date.now()+serverOffset;
   function renderSetup(){
-    if(!current||!room){els.setup.hidden=true;els.started.hidden=true;return;}
+    if(!current||!room){els.setup.hidden=true;els.started.hidden=true;els.room.dataset.phase='waiting';els['page-title'].textContent='ONLINE LOBBY';return;}
     const me=room.seats?.[current.slot];
     if(!me){els.setup.hidden=true;els.started.hidden=true;return;}
     const host=current.slot==='0';
     const locked=room.phase!=='waiting'&&!startInFlight;
     els.setup.hidden=locked;els.started.hidden=!locked;
+    els.room.dataset.phase=locked?'started':'waiting';
+    els['page-title'].textContent=locked?'FIELD SYNC':'ONLINE LOBBY';
+    els['room-title'].textContent=locked?'共有フィールド':current.slot==='0'?'ホスト待機ルーム':'待機ルーム';
     if(locked){
-      els.summary.textContent='マップ '+room.map+' ／ '+(ROLES[me.role]||'未選択');
+      els.summary.textContent='マップ '+room.map+' ／ '+(ROLES[me.role]||'未選択')+' ／ '+coordinate(me.pos);
+      renderField(me);
       return;
     }
     const usable=connected&&!busy&&!expired()&&me.online===true;
@@ -139,6 +157,41 @@ async function boot(){
     els.start.hidden=!host;els.start.disabled=!usable||!allReady(room);
     const n=SLOT_IDS.filter(i=>room.seats?.[i]).length;
     els['start-note'].textContent=n<2?'2人以上の参加で開始できます。':allReady(room)?(host?'全員準備完了。開始できます。':'ホストの開始操作を待っています。'):'全員が接続中・役職選択済み・準備完了になると開始できます。';
+  }
+  function renderField(me){
+    const board=els['field-board'],roster=els['field-roster'];
+    const usable=connected&&!busy&&!expired()&&me.online===true;
+    els['field-status'].textContent=!connected?'再接続中':expired()?'期限切れ':busy?'反映中…':'同期中';
+    board.replaceChildren();roster.replaceChildren();
+    const players=SLOT_IDS.map(i=>({slot:i,p:room.seats?.[i]})).filter(x=>x.p);
+    function token(slot){
+      const t=document.createElement('span');t.className='field-token';t.style.setProperty('--token',slotColor[Number(slot)]);
+      t.textContent=String(Number(slot)+1);return t;
+    }
+    for(let pos=0;pos<16;pos++){
+      const occupant=players.find(x=>x.p.pos===pos);
+      const own=occupant?.slot===current.slot;
+      const allowed=usable&&legalMove(room,current.slot,pos);
+      const cell=document.createElement('button');cell.type='button';cell.className='field-cell';
+      cell.dataset.legal=String(allowed);cell.disabled=!allowed;
+      cell.setAttribute('aria-label',coordinate(pos)+(occupant?' '+occupant.p.name+' '+(ROLES[occupant.p.role]||'')+(own?' 自分':''):' 空きマス'));
+      const coord=document.createElement('span');coord.className='cell-coordinate';coord.textContent=coordinate(pos);cell.append(coord);
+      if(occupant){
+        cell.dataset.own=String(own);cell.dataset.offline=String(!connected||!occupant.p.online);cell.append(token(occupant.slot));
+        const role=document.createElement('span');role.className='cell-role';role.textContent=ROLES[occupant.p.role]||'未選択';cell.append(role);
+      }
+      if(allowed)cell.onclick=()=>waitAction(async()=>{
+        if(!current||!legalMove(room,current.slot,pos))return;
+        await api.move({...current},pos);say('移動しました：'+coordinate(pos));
+      },'移動先が埋まったか、現在は移動できません。');
+      board.append(cell);
+    }
+    for(const {slot,p} of players){
+      const item=document.createElement('div');item.className='field-person';item.dataset.own=String(slot===current.slot);
+      const label=document.createElement('span');label.className='field-person-name';label.textContent=p.name;
+      const detail=document.createElement('small');detail.textContent=(slot===current.slot?'自分 ・ ':'')+coordinate(p.pos)+' ・ '+(!connected?'確認不可':p.online?'接続中':'切断中');
+      label.append(detail);item.append(token(slot),label);roster.append(item);
+    }
   }
   function renderRoom(){
     if(!current)return;
@@ -181,7 +234,7 @@ async function boot(){
       const data=snap.val();
       if(!data||memberSlot(data,user.uid)!==where.slot){clearRoom('ルームが終了しました。');return;}
       const wasStarted=room?.phase==='started';room=data;renderRoom();
-      if(!wasStarted&&room.phase==='started'&&!startInFlight)say('ゲーム開始設定が同期されました！');
+      if(!wasStarted&&room.phase==='started'&&!startInFlight)say('共有フィールドに移行しました！');
       if(expired()){say('有効期限が過ぎました。退出して新しいルームを作成してください。');}
     },()=>{
       if(epoch===myEpoch)clearRoom('ルームが終了したか、参加権限が失われました。');
@@ -197,7 +250,7 @@ async function boot(){
   }
   els['mission-map'].onchange=()=>{const map=Number(els['mission-map'].value);return waitAction(async()=>{await api.setMap({...current},map);say('マップを変更しました。');},'準備状態が変わりました。全員の準備を解除してから変更してください。');};
   els.ready.onclick=()=>waitAction(async()=>{const me=room?.seats?.[current?.slot];if(!me)return;await api.setReady({...current},!me.ready);say(me.ready?'準備完了を解除しました。':'準備完了！');},'準備状態を変更できませんでした。');
-  els.start.onclick=()=>waitAction(async()=>{if(!current||!allReady(room))return;startInFlight=true;try{await api.start({...current});say('ゲーム開始設定が同期されました！');}finally{startInFlight=false;}},'参加状況が変わりました。全員の準備完了を確認してください。');
+  els.start.onclick=()=>waitAction(async()=>{if(!current||!allReady(room))return;startInFlight=true;try{await api.start({...current});say('共有フィールドに移行しました！');}finally{startInFlight=false;}},'参加状況が変わりました。全員の準備完了を確認してください。');
   els.code.addEventListener('input',()=>{els.code.value=els.code.value.replace(/[^0-9]/g,'').slice(0,6);});
   const name=()=>els.nickname.value.trim();
   els.create.onclick=()=>waitAction(async()=>{const where=await api.create(name());activate(where);say('ルームコードを共有しましょう。');});
