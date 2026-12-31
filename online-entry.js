@@ -6,13 +6,13 @@
     const w = document.createTreeWalker(app, NodeFilter.SHOW_TEXT);
     while (w.nextNode()) {
       const n = w.currentNode;
-      if (/Alpha (?:0\.7\.[56789]|0\.8\.[012])/.test(n.nodeValue))
-        n.nodeValue = n.nodeValue.replace(/Alpha (?:0\.7\.[56789]|0\.8\.[012])/g, 'Alpha 0.8.3');
+      if (/Alpha (?:0\.7\.[56789]|0\.8\.[0123])/.test(n.nodeValue))
+        n.nodeValue = n.nodeValue.replace(/Alpha (?:0\.7\.[56789]|0\.8\.[0123])/g, 'Alpha 0.8.4');
     }
     const newGame = app.querySelector('[data-a="setup"]');
-    if (!newGame || app.querySelector('#online-launcher083')) return;
+    if (!newGame || app.querySelector('#online-launcher084')) return;
     const b = document.createElement('button');
-    b.id = 'online-launcher083';
+    b.id = 'online-launcher084';
     b.type = 'button';
     b.textContent = 'ONLINE MULTIPLAYER';
     b.addEventListener('click', () => location.assign('./online.html'));

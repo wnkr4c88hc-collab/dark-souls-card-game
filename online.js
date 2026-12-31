@@ -7,9 +7,9 @@ const CONFIG = {
   appId: "1:30924627026:web:90fece39e533323e1e938b"
 };
 const SDK = "https://www.gstatic.com/firebasejs/13.5.1/";
-const PATH = "lobbies083";
+const PATH = "lobbies084";
 const TTL = 4 * 60 * 60 * 1000;
-const SESSION = "card-adventure-lobby-083";
+const SESSION = "card-adventure-lobby-084";
 const SLOT_IDS = ["0","1","2","3"];
 export const SPAWN = Object.freeze([0,3,12,15]);
 const GRID = 4;
@@ -52,7 +52,33 @@ export function encounterFor(room,route){
   const id=Math.floor(room.encounters/[100,10,1][route-1])%10;
   return {id,...ENCOUNTERS[id-1]};
 }
-export const STRIKE_DAMAGE=2;
+// Original test deck: four quick attacks, two heavy attacks, six stamina.
+export const CARD_TYPES=Object.freeze({
+  a:{name:'速撃',cost:1,damage:2,pack:10001,symbol:'⚔'},
+  b:{name:'重撃',cost:2,damage:3,pack:102,symbol:'◆'},
+  s:{name:'スタミナ',symbol:'✦'}
+});
+export const HAND_MAX=6, DECK_PACK=40206;
+export const unpack=p=>({a:Math.floor(p/10000),b:Math.floor(p/100)%100,s:p%100});
+export function countCards(p){const n=unpack(p);return n.a+n.b+n.s;}
+export function cardsOf(p){const n=unpack(p);return ['a','b','s'].flatMap(k=>Array.from({length:n[k]},()=>k));}
+const packOf=list=>list.reduce((p,k)=>p+({a:10000,b:100,s:1}[k]),0);
+export function refillCards(old,stage,random=Math.random){
+  let hand=old?.hand??0,deck=old?.deck??DECK_PACK;
+  // Guarantee a playable opening hand, then draw without replacement.
+  if(!old){hand=10001;deck-=10001;}
+  let bag=cardsOf(deck);
+  while(countCards(hand)<HAND_MAX&&bag.length){
+    const card=bag.splice(Math.floor(random()*bag.length),1)[0];hand+=packOf([card]);
+  }
+  return {hand,deck:packOf(bag),discard:old?.discard??0,stage,rev:(old?.rev??0)+1,action:0,target:'0'};
+}
+export function spendCards(old,type,energy,target){
+  const c=CARD_TYPES[type],n=unpack(old?.hand??0);
+  if(!c?.cost||energy!==c.cost||n[type]<1||n.s<energy||!['1','2','3'].includes(target))return null;
+  return {...old,hand:old.hand-c.pack,discard:old.discard+c.pack,rev:old.rev+1,action:type==='a'?1:2,target};
+}
+export const publicCards=v=>({hand:countCards(v.hand),deck:countCards(v.deck),discard:countCards(v.discard),stage:v.stage,rev:v.rev});
 export const PLAYER_HP=4;
 export const ENEMY_DAMAGE=2;
 export const ENEMY_PHASE_MS=1800;
@@ -184,15 +210,38 @@ export function createLobbyApi(sdk, db, uid, generate = randomCode) {
     const result={selected:choice,counts:{'1':counts[1],'2':counts[2],'3':counts[3]},encounter:encounter.id,hp:hpTable(encounter),party,partySize};
     return sdk.update(roomRef(where.code),{['results/'+round]:result,['turns/'+round]:{stage:1,at:sdk.serverTimestamp(),by:'0'}});
   }
-  async function attack(where,round,enemyId,max){
-    if(!SLOT_IDS.includes(where.slot)||!Number.isInteger(round)||round<1||round>50||!['1','2','3'].includes(enemyId)||!Number.isInteger(max)||max<1||max>16)throw Error('invalid attack');
-    // Recompute from the latest HP whenever concurrent writes conflict. No optimistic damage.
-    const outcome=await sdk.runTransaction(field(roomRef(where.code),'battles/'+round+'/'+enemyId),old=>{
-      const hp=old?.hp??max,rev=old?.rev??0;
-      if(hp<=0)return undefined;
-      return {hp:Math.max(0,hp-STRIKE_DAMAGE),rev:rev+1,by:where.slot};
-    },{applyLocally:false});
-    return {committed:outcome.committed,state:outcome.snapshot.val()};
+  const cardPath=(where,room)=>'private084/'+where.code+'/'+room.createdAt+'/'+room.round+'/'+where.slot;
+  const countPath=(where,room)=>PATH+'/'+where.code+'/cardCounts/'+room.round+'/'+where.slot;
+  const getHand=async(where,room)=>(await sdk.get(sdk.ref(db,cardPath(where,room)))).val();
+  async function prepareHand(where,room){
+    const b=battleSummary(room),t=b.turn;
+    let old=await getHand(where,room);
+    if(!b.result||b.won||b.lost||t.phase!=='player'||t.ended.includes(where.slot)||old?.stage===t.stage)return old;
+    const next=refillCards(old,t.stage);
+    try{
+      await sdk.update(sdk.ref(db),{[cardPath(where,room)]:next,[countPath(where,room)]:publicCards(next)});
+      return next;
+    }catch(e){if(!permission(e))throw e;const latest=await getHand(where,room);if(latest?.stage===t.stage)return latest;throw e;}
+  }
+  async function attack(where,round,enemyId,type,energy,expectedRev,stage){
+    // A single atomic update spends private cards, publishes counts and damages the target.
+    for(let attempt=0;attempt<4;attempt++){
+      const room=(await sdk.get(roomRef(where.code))).val(),battle=battleSummary(room);
+      if(!room||room.round!==round||battle.won||battle.lost||battle.turn.stage!==stage||battle.turn.phase!=='player'||battle.turn.ended.includes(where.slot))return {committed:false};
+      const enemy=battle.enemies.find(e=>e.id===enemyId);
+      if(!enemy||enemy.hp===0)return {committed:false};
+      const hand=await getHand(where,room);
+      if(hand?.rev!==expectedRev||hand.stage!==stage)return {committed:false};
+      const next=spendCards(hand,type,energy,enemyId);
+      if(!next)return {committed:false};
+      const damage=Math.min(enemy.hp,CARD_TYPES[type].damage);
+      const state={hp:enemy.hp-damage,rev:enemy.rev+1,by:where.slot,cardRev:next.rev,damage:CARD_TYPES[type].damage};
+      try{
+        await sdk.update(sdk.ref(db),{[cardPath(where,room)]:next,[countPath(where,room)]:publicCards(next),[PATH+'/'+where.code+'/battles/'+round+'/'+enemyId]:state});
+        return {committed:true,state,hand:next,damage};
+      }catch(e){if(!permission(e))throw e;}
+    }
+    return {committed:false};
   }
   async function endTurn(where,round,stage){
     if(!SLOT_IDS.includes(where.slot)||!Number.isInteger(round)||round<1||round>50||!Number.isInteger(stage)||stage<1||stage>9||stage%2!==1)throw Error('invalid stage');
@@ -210,16 +259,38 @@ export function createLobbyApi(sdk, db, uid, generate = randomCode) {
     if(where.slot!=='0'||!Number.isInteger(round)||round<1||round>=50)throw Error('invalid round');
     return sdk.set(field(roomRef(where.code),'round'),round+1);
   }
-  return {create,join,findMembership,roomRef,seatRef,onlineRef,chooseRole,setReady,setMap,start,move,vote,resolve,attack,endTurn,advanceTurn,nextRound,
+  return {create,join,findMembership,roomRef,seatRef,onlineRef,chooseRole,setReady,setMap,start,move,vote,resolve,attack,prepareHand,getHand,endTurn,advanceTurn,nextRound,
     leave:where=>sdk.remove(where.slot==='0'?roomRef(where.code):seatRef(where.code,where.slot))};
 }
 
 async function boot(){
   const $=id=>document.getElementById(id);
-  const els=Object.fromEntries(['connection','connection-text','menu','room','nickname','code','create','join','retry','count','room-title','room-code','copy','seats','leave','message','setup','mission-map','map-note','roles','ready','start','start-note','started','summary','field-board','field-roster','field-status','page-title','explore-tab','field-tab','explore-panel','field-panel','route-info','vote-progress','routes','vote-roster','cancel-vote','vote-note','decision','route-result','next-round','vote-panel','encounter-panel','encounter-location','encounter-level','enemy-list','encounter-roster','encounter-note','battle-victory','battle-progress','battle-caption','turn-banner','turn-title','turn-count','turn-hint','turn-end','enemy-reaction','battle-defeat'].map(k=>[k,$(k)]));
+  const els=Object.fromEntries(['connection','connection-text','menu','room','nickname','code','create','join','retry','count','room-title','room-code','copy','seats','leave','message','setup','mission-map','map-note','roles','ready','start','start-note','started','summary','field-board','field-roster','field-status','page-title','explore-tab','field-tab','explore-panel','field-panel','route-info','vote-progress','routes','vote-roster','cancel-vote','vote-note','decision','route-result','next-round','vote-panel','encounter-panel','encounter-location','encounter-level','enemy-list','encounter-roster','encounter-note','battle-victory','battle-progress','battle-caption','turn-banner','turn-title','turn-count','turn-hint','turn-end','enemy-reaction','battle-defeat','hand-panel','hand-cards','hand-summary','attack-cost','attack-execute','attack-cancel','hand-retry'].map(k=>[k,$(k)]));
   let connected=false,busy=false,api=null,user=null,db=null,sdk=null,current=null,room=null;
   let unsubscribe=null,disconnectHandle=null,epoch=0,presenceEpoch=0,serverOffset=0,restored=false,startInFlight=false;
-  let activeTab='explore',pendingResult=null,turnTimer=null,advancing=false; 
+  let activeTab='explore',pendingResult=null,turnTimer=null,advancing=false;
+  let handState=null,handScope='',handLoadKey='',handLoading=false,handError=false;
+  let pickedAttack=null,pickedEnergy=new Set(),pickedTarget=null;
+  const resetSelection=()=>{pickedAttack=null;pickedEnergy.clear();pickedTarget=null;};
+  const ownCount=()=>room?.cardCounts?.[room.round]?.[current?.slot];
+  function syncHand(){
+    if(!current||!room||!api||!connected||busy||expired()||room.seats?.[current.slot]?.online!==true)return;
+    const b=battleSummary(room);if(!b.result)return;
+    const scope=current.code+'/'+room.createdAt+'/'+room.round+'/'+current.slot;
+    if(scope!==handScope){handScope=scope;handState=null;handLoadKey='';handError=false;resetSelection();}
+    const key=scope+'/'+b.turn.stage+'/'+(ownCount()?.rev||0);
+    if(handLoading||key===handLoadKey)return;
+    handLoading=true;handLoadKey=key;handError=false;
+    const where={...current},snapshot=room,mark=epoch;
+    void api.prepareHand(where,snapshot).then(next=>{
+      if(epoch!==mark||handScope!==scope)return;
+      if(handState?.rev!==next?.rev||handState?.stage!==next?.stage)resetSelection();
+      handState=next;
+    }).catch(()=>{if(epoch===mark&&handScope===scope)handError=true;}).finally(()=>{
+      handLoading=false;if(current)controls();
+    });
+  }
+ 
   const say=text=>{els.message.textContent=text;};
   const status=(state,text)=>{els.connection.dataset.state=state;els['connection-text'].textContent=text;};
   const save=p=>{try{p?sessionStorage.setItem(SESSION,JSON.stringify(p)):sessionStorage.removeItem(SESSION);}catch{}};
@@ -227,7 +298,7 @@ async function boot(){
   const controls=()=>{
     const disabled=!connected||busy||!api||!!current;
     els.create.disabled=disabled;els.join.disabled=disabled;els.nickname.disabled=busy;els.code.disabled=busy;
-    els.leave.disabled=!connected||busy||!current;renderSetup();scheduleTurn();
+    els.leave.disabled=!connected||busy||!current;syncHand();renderSetup();scheduleTurn();
   };
   // Any connected member can commit a phase transition. Competing attempts use
   // the same stage-checked transaction; only one can advance the state.
@@ -251,7 +322,7 @@ async function boot(){
   const showMenu=()=>{els.room.hidden=true;els.menu.hidden=false;controls();};
   function clearRoom(message){
     epoch++;presenceEpoch++;unsubscribe?.();unsubscribe=null;disconnectHandle=null;
-    current=null;room=null;activeTab='explore';pendingResult=null;save(null);showMenu();if(message)say(message);
+    current=null;room=null;handScope='';handState=null;handLoadKey='';resetSelection();activeTab='explore';pendingResult=null;save(null);showMenu();if(message)say(message);
   }
   const expired=()=>!!room&&Number(room.createdAt)+TTL<=Date.now()+serverOffset;
   function renderSetup(){
@@ -359,12 +430,16 @@ async function boot(){
     els['battle-progress'].textContent='残り '+battle.enemies.filter(e=>e.hp>0).length+' / '+battle.enemies.length+' 体';
     const ended=t.ended.includes(current.slot),over=battle.won||battle.lost;
     const canAttack=usable&&!over&&t.phase==='player'&&!ended&&t.stage>0;
+    const handReady=!!handState&&handState.stage===t.stage&&handState.rev===ownCount()?.rev;
+    const canChoose=canAttack&&handReady&&!handLoading;
+    renderHand(battle,canChoose,over);
+
     els['turn-banner'].dataset.phase=over?'over':t.phase;
     els['turn-title'].textContent=battle.won?'VICTORY':battle.lost?'DEFEAT':t.phase==='enemy'?'ENEMY TURN':'PLAYER TURN';
     els['turn-count'].textContent='TURN '+t.turn;
     els['turn-hint'].textContent=over?'戦闘終了':t.phase==='enemy'?'敵の反撃中…':t.ended.length+' / '+t.members.length+' 人終了'+(ended?' ／ 待機中':'');
     els['turn-end'].hidden=over||t.phase==='enemy';
-    els['turn-end'].disabled=!canAttack;
+    els['turn-end'].disabled=!canAttack||!handReady||handLoading;
     els['turn-end'].textContent=ended?'ターン終了済み':'ターン終了';
     els['enemy-reaction'].hidden=t.target===null;
     const target=t.target!==null?room.seats?.[t.target]:null;
@@ -382,16 +457,11 @@ async function boot(){
       const bar=document.createElement('div');bar.className='battle-hp-track';bar.setAttribute('role','progressbar');bar.setAttribute('aria-label',enemy.name+' のHP');bar.setAttribute('aria-valuemin','0');bar.setAttribute('aria-valuemax',String(enemy.max));bar.setAttribute('aria-valuenow',String(enemy.hp));
       const fill=document.createElement('div');fill.className='battle-hp-fill';fill.style.width=(enemy.hp/enemy.max*100)+'%';bar.append(fill);
       info.append(name,hp,bar,detail);
-      const button=document.createElement('button');button.type='button';button.className='attack-button';button.textContent=enemy.hp===0?'撃破':'攻撃 2';
-      button.setAttribute('aria-label',enemy.name+' '+(i+1)+'番を攻撃');
-      button.disabled=!canAttack||enemy.hp===0;
-      button.onclick=()=>waitAction(async()=>{
-        const where={...current};
-        const outcome=await api.attack(where,battle.round,enemy.id,enemy.max);
-        if(!outcome.committed){say('この敵はすでに撃破されています。');return;}
-        const damage=Math.min(STRIKE_DAMAGE,enemy.max-(outcome.state.rev-1)*STRIKE_DAMAGE);
-        say(enemy.name+' に '+damage+' ダメージ'+(outcome.state.hp===0?' ／ 撃破！':''));
-      },'行動できません。探索状況または接続を確認してください。');
+      const button=document.createElement('button');button.type='button';button.className='attack-button';button.textContent=enemy.hp===0?'撃破':pickedTarget===enemy.id?'✓ 対象':'対象にする';
+      button.setAttribute('aria-label',enemy.name+' '+(i+1)+'番を選択');
+      button.disabled=!canChoose||enemy.hp===0;
+      card.dataset.target=String(pickedTarget===enemy.id&&enemy.hp>0);
+      button.onclick=()=>{pickedTarget=pickedTarget===enemy.id?null:enemy.id;renderSetup();};
       card.append(icon,info,button);els['enemy-list'].append(card);
     }
     els['encounter-roster'].replaceChildren();
@@ -401,15 +471,52 @@ async function boot(){
       const detail=document.createElement('small');detail.textContent=(ROLES[p.role]||'未選択')+' ・ '+(p.online?(t.phase==='player'&&t.ended.includes(slot)?'終了済み':'接続中'):'切断中');
       const hp=document.createElement('span');hp.className='party-hp';hp.textContent='HP '+(t.hp[slot]??PLAYER_HP)+' / '+PLAYER_HP;
       item.dataset.hit=String(t.phase==='enemy'&&slot===t.target);item.dataset.ended=String(t.ended.includes(slot));
-      item.append(name,hp,detail);els['encounter-roster'].append(item);
+      const counts=room.cardCounts?.[battle.round]?.[slot];
+      const hand=document.createElement('small');hand.className='party-cards';hand.textContent=counts?'手札 '+counts.hand+' 枚':'手札 準備中';
+      item.append(name,hp,detail,hand);els['encounter-roster'].append(item);
     }
     els['battle-victory'].hidden=!battle.won;
     els['battle-defeat'].hidden=!battle.lost;
     els['battle-caption'].textContent=over?'戦闘終了':'戦闘中';
-    els['encounter-note'].textContent=!encounter?'エンカウントを読み込めませんでした。':over?(host?'探索に戻って再度テストできます。':'ホストの操作を待っています。'):t.phase==='enemy'?'反撃が終わると自動で次のプレイヤーターンに進みます。':ended?'他の参加者のターン終了を待っています。':'攻撃またはターン終了を選択してください。';
+    els['encounter-note'].textContent=!encounter?'エンカウントを読み込めませんでした。':over?(host?'探索に戻って再度テストできます。':'ホストの操作を待っています。'):t.phase==='enemy'?'反撃が終わると自動で次のプレイヤーターンに進みます。':ended?'他の参加者のターン終了を待っています。':'カードと攻撃対象を選択してください。';
     els['next-round'].hidden=!over||!host||v.round>=50;
     els['next-round'].disabled=!usable||!over;
   }
+  function renderHand(battle,canChoose,over){
+    els['hand-panel'].hidden=over;
+    els['hand-retry'].hidden=!handError;
+    const state=handState,counts=ownCount(),ready=state&&state.stage===battle.turn.stage&&state.rev===counts?.rev;
+    els['hand-summary'].textContent=state?'山札 '+countCards(state.deck)+'　捨て札 '+countCards(state.discard)+'　手札 '+countCards(state.hand):handError?'取得できませんでした':'手札を準備中…';
+    els['hand-cards'].replaceChildren();
+    if(state)for(const [i,type] of cardsOf(state.hand).entries()){
+      const c=CARD_TYPES[type],btn=document.createElement('button');
+      btn.type='button';btn.className='hand-card';btn.dataset.kind=type==='s'?'stamina':'attack';
+      const selected=type==='s'?pickedEnergy.has(i):pickedAttack===i;
+      btn.setAttribute('aria-pressed',String(selected));btn.disabled=!canChoose;
+      const label=document.createElement('small');label.textContent=type==='s'?'ENERGY':'ATTACK';
+      const symbol=document.createElement('span');symbol.className='hand-symbol';symbol.textContent=c.symbol;
+      const name=document.createElement('strong');name.textContent=c.name;
+      const info=document.createElement('small');info.textContent=type==='s'?'スタミナ +1':'威力 '+c.damage+' ／ 消費 '+c.cost;
+      btn.append(label,symbol,name,info);
+      btn.onclick=()=>{if(type==='s'){pickedEnergy.has(i)?pickedEnergy.delete(i):pickedEnergy.add(i);}else pickedAttack=pickedAttack===i?null:i;renderSetup();};
+      els['hand-cards'].append(btn);
+    }
+    const types=state?cardsOf(state.hand):[],type=pickedAttack===null?null:types[pickedAttack],card=CARD_TYPES[type];
+    const exact=!!card?.cost&&pickedEnergy.size===card.cost;
+    const target=battle.enemies.find(e=>e.id===pickedTarget&&e.hp>0);
+    const status=els['attack-cost'];
+    status.dataset.ready=String(exact&&!!target&&canChoose);
+    status.textContent=!ready?(handError?'手札の取得を再試行してください。':battle.turn.phase==='enemy'?'敵のターン':'手札を同期中…'):!card?.cost?'攻撃カードを選択':('必要 '+card.cost+' ／ 選択 '+pickedEnergy.size+'　'+(pickedEnergy.size>card.cost?'スタミナ超過':exact?(target?'✓ 実行可能':'対象を選択'):'スタミナ不足'));
+    els['attack-execute'].disabled=!canChoose||!exact||!target;
+    els['attack-cancel'].disabled=!canChoose;
+    els['attack-execute'].onclick=()=>waitAction(async()=>{
+      const result=await api.attack({...current},battle.round,target.id,type,pickedEnergy.size,state.rev,battle.turn.stage);
+      if(!result.committed){say('実行できません。手札または敵の状態を確認してください。');handLoadKey='';return;}
+      handState=result.hand;resetSelection();say(target.name+' に '+result.damage+' ダメージ'+(result.state.hp===0?' ／ 撃破！':''));
+    },'状況が変わりました。手札を確認してください。');
+  }
+  els['attack-cancel'].onclick=()=>{resetSelection();renderSetup();};
+  els['hand-retry'].onclick=()=>{handLoadKey='';handError=false;controls();};
   function renderField(me){
     const board=els['field-board'],roster=els['field-roster'];
     const usable=connected&&!busy&&!expired()&&me.online===true;
@@ -513,7 +620,7 @@ async function boot(){
   els['turn-end'].onclick=()=>waitAction(async()=>{
     if(!current||!room)return;
     const b=battleSummary(room);
-    if(!b.result||b.won||b.lost||b.turn.phase!=='player'||b.turn.ended.includes(current.slot))return;
+    if(!b.result||b.won||b.lost||b.turn.phase!=='player'||b.turn.ended.includes(current.slot)||handState?.stage!==b.turn.stage||handState?.rev!==ownCount()?.rev)return;
     await api.endTurn({...current},room.round,b.turn.stage);say('ターン終了。全員の終了を待っています。');
   },'ターン状況が変わりました。');
   els['next-round'].onclick=()=>waitAction(async()=>{
