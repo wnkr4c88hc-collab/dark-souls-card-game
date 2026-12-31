@@ -44,3 +44,6 @@ dialog[data-net-wait]{pointer-events:none;min-height:130px}
 .ui-net-inventory section h3{margin:0 0 8px;color:#dbc293}
 .net-inventory-row{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid #4b4131}
 .net-inventory-row b{white-space:nowrap;color:#d8c09a}
+
+/* The free filler is obtained from the shared deck-edit inventory. */
+#app .shoprow070:has([data-a="buyst8"]){display:none}
