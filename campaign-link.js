@@ -1,5 +1,5 @@
 /* Transport adapter for the installed engine. No battle rules or card database. */
-import {captureFeedback,captureVisualState,visualBatch,hasVisuals,createOnlineEffects} from "./online-fx.js?v=0960";
+import {captureFeedback,captureVisualState,visualBatch,hasVisuals,createOnlineEffects} from "./online-fx.js?v=0980";
 const SDK='https://www.gstatic.com/firebasejs/13.5.1/';
 const CONFIG={
  apiKey:'AIzaSyA7CF6xLnZgezjaYTNuPVjK2GEAHD_qa_U',
@@ -200,9 +200,10 @@ export function modelFor(state,index,editor){
    const pending=state.mulligan096?.pending||[];
    model.mulligan096={pending:pending.includes(index)?[index]:[],remaining:pending.length};
   }
-  model.enemies=state.enemies.map(e=>({...pick(e,['name','hp','max','pos','role','def','atk','slots','area','weakness','behavior','stagger','frost','poison','bleed','toxic','burn','status']),slots:[...(e.slots||[])]}));
+  model.enemies=state.enemies.map(e=>({...pick(e,['name','hp','max','pos','role','def','atk','slots','area','weakness','behavior','stagger','frost','poison','bleed','toxic','burn','status','tier097','ability','revived']),slots:[...(e.slots||[])]}));
   model.boss=state.boss?pick(state.boss,['name','stage']):null;
  }
+ if(['win','over'].includes(state.screen)&&state.stats097)model.stats097=clone(state.stats097);
  if(state.screen==='victory'&&state.reward){
   model.reward={...pick(state.reward,['souls','loot','dealt','open','claimed','lastReveal']),open:clone(state.reward.open||[]),
     cards:state.reward.cards.map((c,i)=>state.reward.open?.includes(i)?clone(c):{})};
@@ -320,7 +321,7 @@ async function boot(){
  function captureDialog(){
   const d=modal();if(!d)return null;
   return {title:d.querySelector('h2')?.textContent||'',text:[...d.querySelectorAll('p')].map(x=>x.textContent),
-   checks:[...d.querySelectorAll('input[type=checkbox]')].map(x=>({label:x.closest('label')?.textContent||'',checked:x.checked,disabled:x.disabled})),
+   checks:[...d.querySelectorAll('input[type=checkbox]')].map(x=>({label:x.closest('label')?.querySelector?.('.choice-name097')?.textContent||x.closest('label')?.textContent||'',checked:x.checked,disabled:x.disabled})),
    buttons:[...d.querySelectorAll('button')].map(b=>({label:b.textContent,disabled:b.disabled}))};
  }
  function closeWarehouse(){
@@ -418,6 +419,7 @@ async function boot(){
   else if(!busy)prepareHostView(visual);
   const hand=main.querySelector('.hand');if(hand)hand.scrollLeft=left;
   if(Math.abs(window.scrollY-top)>2)window.scrollTo(0,top);
+  if(v.model.screen!=='battle'&&hasVisuals(batch))safePlay(batch);
   if(v.model.screen==='battle'){
    if(hasVisuals(batch))safePlay(batch);
    try{effects.remember();}catch(e){console.warn('Visual position cache skipped',e);}
@@ -492,7 +494,7 @@ async function boot(){
    else{
     add('h3',dialog.title);dialog.text.forEach(t=>add('p',t));
     dialog.checks.forEach((x,i)=>{const label=add('label','');const input=document.createElement('input');input.type='checkbox';input.checked=x.checked;input.disabled=x.disabled||!connected||!!pending;
-     label.append(input,document.createTextNode(x.label));decorateDialogChoice(input);
+     label.append(input,document.createTextNode(x.label));decorateDialogChoice(input);globalThis.CardJourney097?.decorateChoice(label,x.label);
      input.onchange=()=>{
       if(pending||busy||!connected||ended){input.checked=x.checked;return;}
       void submit('dialog','check:'+i+':'+(input.checked?1:0));

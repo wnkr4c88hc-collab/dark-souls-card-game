@@ -164,7 +164,7 @@
  const faceBase=cardFace058;
  cardFace058=function(c){
   let html=localize(faceBase.apply(this,arguments)).replace(/遠距離/g,'遠距離・同列');
-  if(s?.phase==='defend'&&canGuard067(c)||s?.phase==='player'&&canAttack067(c)){
+  if(s?.phase==='defend'&&canGuard067(c)||s?.phase==='player'&&s.action!=='exchange'&&canAttack067(c)){
    const modes=s.phase==='defend'?guards064(c):modes063(c);
    html+='<span class="hand-cost096">'+modes.map(m=>'<span><b>'+(m[2]?'Q':'S')+'</b> '+(m[1].map(deckChip069).join('')||'0')+'</span>').join('')+'</span>';
   }
@@ -246,7 +246,7 @@
   const p=s.players[s.active],pending=s.mulligan096?.pending||[],eligible=pending.includes(s.active);
   const waiting=s.mulligan096?.remaining??pending.length;
   app.dataset.screen='battle';
-  app.innerHTML='<small>Alpha 0.9.6</small><h2>戦闘準備</h2><section class="opening096"><h3>'+esc(p.name)+' の初期手札</h3>'+
+  app.innerHTML='<small>Alpha 0.9.8</small><h2>戦闘準備</h2><section class="opening096"><h3>'+esc(p.name)+' の初期手札</h3>'+
    '<p>'+(eligible?'攻撃アクションを持つカードがありません。1回だけ6枚すべてを引き直せます。':'ほかのプレイヤーの準備を待っています。')+'</p>'+
    '<div class="opening-hand096">'+p.hand.map(c=>'<div class="playing">'+cardFace058(c)+'</div>').join('')+'</div>'+
    (eligible?'<div class="nav096">'+btn('6枚を引き直す','mulligan096-redraw',false,'primary')+btn('そのまま開始','mulligan096-keep')+'</div>':'')+

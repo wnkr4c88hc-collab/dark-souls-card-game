@@ -14,19 +14,24 @@ function normalEvent(e){
 export const captureFeedback=normalEvent;
 export function captureVisualState(state){
  if(!state)return null;
- return {screen:state.screen,node:state.node,round:state.round,idx:state.idx,phase:state.phase,results:{...state.results},
+ return {screen:state.screen,node:state.node,round:state.round,idx:state.idx,phase:state.phase,results:{...state.results},bank:state.bank,pool:cards(state.pool),boss:state.boss?{stage:state.boss.stage,clone:!!state.boss.clone}:null,
   enemies:(state.enemies||[]).map(e=>({ref:e,name:short(e.name),hp:e.hp,pos:e.pos,role:e.role,flags:flags(e)})),
   players:(state.players||[]).map(p=>({name:short(p.name),pos:p.pos,flags:flags(p),hand:cards(p.hand),deck:cards(p.deck),discard:cards(p.discard)}))};
 }
 const has=(xs,c)=>xs.some(a=>a.id===c.id);
 export function visualBatch(before,after,feedback,index,revision){
- const empty={revision,combat:[],deaths:[],moves:[]};
- if(!before||!after||!['battle','victory'].includes(after.screen))return empty;
+ const empty={revision,combat:[],deaths:[],moves:[],transitions:[],purchases:[]};
+ if(!before||!after)return empty;
+ if(before.screen==='bonfire'&&after.screen==='bonfire'&&Number.isFinite(before.bank)&&Number.isFinite(after.bank)&&before.bank>after.bank){
+  const added=(after.pool||[]).filter(c=>!has(before.pool||[],c));
+  if(added.length===1)return {...empty,purchases:[{name:short(added[0].n),cost:before.bank-after.bank}]};
+ }
+ if(!['battle','victory'].includes(after.screen))return empty;
  const entering=after.screen==='battle'&&before.screen!=='battle';
  const continuing=before.screen==='battle'&&['battle','victory'].includes(after.screen)&&before.node===after.node;
  if(!entering&&!continuing)return empty;
  const combat=continuing?feedback.filter(Boolean).slice(0,24).map(e=>({...e})):[];
- const deaths=[],moves=[];
+ const deaths=[],moves=[],transitions=[];
  if(continuing){
   const sameEvent=(side,pos,kind)=>combat.some(e=>e.side===side&&e.targetPos===pos&&e.kind===kind);
   for(const p of before.enemies){
@@ -37,6 +42,11 @@ export function visualBatch(before,after,feedback,index,revision){
    }
    if(!next||next.hp<=0)continue;
    for(const [k,label] of statuses)if(next.flags[k]&&!p.flags[k])combat.push({side:'enemy',kind:'status',target:next.name,targetPos:next.pos,status:label});
+  }
+  const previousBoss=before.enemies.find(e=>e.role==='boss'),currentBoss=after.enemies.find(e=>e.role==='boss');
+  if(previousBoss?.hp>0&&currentBoss?.hp>0&&before.boss&&after.boss){
+   const kind=before.boss.stage===1&&after.boss.stage===2?'phase':before.boss.clone!==after.boss.clone?after.boss.clone?'clone-enter':'clone-return':null;
+   if(kind)transitions.push({kind,pos:currentBoss.pos,oldPos:previousBoss.pos,oldName:previousBoss.name,name:currentBoss.name});
   }
   after.players.forEach((p,i)=>{
    const old=before.players[i];if(!old)return;
@@ -60,9 +70,9 @@ export function visualBatch(before,after,feedback,index,revision){
    draw:i===index?draw.slice(0,12).map(c=>c.n):[],
    discard:i===index?discard.slice(0,12).map(c=>({name:has(old.hand,c)?c.n:'CARD',fromHand:has(old.hand,c)})):[]});
  });
- return {revision,combat:combat.slice(0,36),deaths:deaths.slice(0,12),moves};
+ return {revision,combat:combat.slice(0,36),deaths:deaths.slice(0,12),moves,transitions,purchases:[]};
 }
-export const hasVisuals=b=>!!b&&(b.combat?.length||b.deaths?.length||b.moves?.length)>0;
+export const hasVisuals=b=>!!b&&(b.combat?.length||b.deaths?.length||b.moves?.length||b.transitions?.length||b.purchases?.length)>0;
 export function effectSchedule(batch){
  const combat=[];let cursor=0,areaDelay=null,combatEnd=0;
  for(const e of batch.combat||[]){
@@ -75,7 +85,9 @@ export function effectSchedule(batch){
  }
  const deaths=(batch.deaths||[]).map(d=>({d,delay:Math.max(0,combatEnd-120),duration:d.boss?1300:950}));
  const cardEnd=(batch.moves||[]).reduce((n,m)=>Math.max(n,Math.min(6,m.discardCount)*85+Math.min(6,m.drawCount)*85+470),0);
- return {combat,deaths,duration:Math.max(combatEnd,cardEnd,...deaths.map(x=>x.delay+x.duration),0)};
+ const transitions=(batch.transitions||[]).map(t=>({t,delay:Math.max(0,combatEnd-120),duration:1750}));
+ const purchaseEnd=(batch.purchases||[]).length?1350:0;
+ return {combat,deaths,transitions,duration:Math.max(combatEnd,cardEnd,purchaseEnd,...deaths.map(x=>x.delay+x.duration),...transitions.map(x=>x.delay+x.duration),0)};
 }
 export function createOnlineEffects(main){
  let layer=null,timers=[],hidden=[],previous={};
@@ -152,6 +164,30 @@ export function createOnlineEffects(main){
     const size=1+Math.random()*3;particle.style.width=particle.style.height=size+'px';
     animate(particle,[{opacity:0},{opacity:.95,offset:.18},{opacity:0,transform:'translate('+((Math.random()-.5)*90)+'px,'+(-30-Math.random()*90)+'px) scale(.2)'}],dt(duration*.85),dt(delay+Math.random()*duration*.12));
    }
+  }
+  for(const {t,delay,duration} of schedule.transitions){
+   const key='enemy'+t.pos,old=previous['enemy'+t.oldPos],r=rect(get(key))||old?.rect;
+   const title=t.kind==='phase'?'PHASE II · 覚醒':t.kind==='clone-enter'?'分身出現':'本体復帰';
+   if(r){
+    const n=make('net-fx-ghost transition-net097','',r.left,r.top);n.style.width=r.w+'px';n.style.height=r.h+'px';
+    if(old?.card){const copy=old.card.cloneNode(true);copy.removeAttribute('data-a');copy.removeAttribute('id');copy.disabled=true;copy.style.cssText+=';width:100%;height:100%;margin:0';n.append(copy);}else n.textContent=t.oldName;
+    animate(n,[{opacity:1,filter:'brightness(1)'},{opacity:1,filter:'brightness(3)',offset:.25},{opacity:1,filter:'brightness(.25)',offset:.47},{opacity:0,filter:'brightness(2)',offset:.65},{opacity:0}],dt(duration),dt(delay));
+    if(!reduced){
+     const current=get(key);
+     if(current){
+      const ghost=make('net-fx-ghost','',r.left,r.top);ghost.style.width=r.w+'px';ghost.style.height=r.h+'px';
+      const copy=current.cloneNode(true);copy.removeAttribute('data-a');copy.removeAttribute('id');copy.disabled=true;copy.style.cssText+=';width:100%;height:100%;margin:0';ghost.append(copy);
+      animate(ghost,[{opacity:0},{opacity:1,filter:'brightness(2)',offset:.35},{opacity:0,filter:'brightness(1)'}],dt(850),dt(delay+900));
+     }
+    }
+   }
+   label(title+' · '+t.name,w*.5,h*.25,dt(delay+770),dt(960),'#edcc8e');
+  }
+  for(const p of batch.purchases||[]){
+   const n=make('net-fx-label purchase097','購入完了 · '+p.name+'　−'+p.cost+' ソウル',w*.5,Math.min(h*.20,125));
+   animate(n,[{opacity:0,transform:'translate(-50%,-8px)'},{opacity:1,transform:'translate(-50%,0)',offset:.14},{opacity:1,offset:.8},{opacity:0,transform:'translate(-50%,8px)'}],dt(1350),0);
+   if(!reduced){const card=make('net-fx-card',p.name,w*.5,h*.36);
+    animate(card,[{opacity:0,transform:'translate(-50%,-50%) scale(.7)'},{opacity:1,transform:'translate(-50%,-50%) scale(1.1)',offset:.24},{opacity:1,offset:.62},{opacity:0,transform:'translate(-50%,50px) scale(.7)'}],dt(1100),dt(100));}
   }
   for(const [i,m] of (batch.moves||[]).entries()){
    const lane=Math.min(h-70,Math.max(80,h*.72+i*30));
