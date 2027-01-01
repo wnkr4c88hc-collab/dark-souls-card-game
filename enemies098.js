@@ -6,56 +6,25 @@
  if(typeof normalCards062==='undefined'||typeof render!=='function')return;
  // name, defense, health, attack, weakness, preferred cell, attack cells,
  // area flag, ability, difficulty tier. Keep encounters at <=6 units.
- const extra=[
-  // Tier I: 9 additions, low health and simple patterns.
-  ['錆びた斥候',0,2,2,'green',2,[5],false,'',1],
-  ['煤けた投石兵',0,2,2,'orange',0,[0],false,'',1],
-  ['霜喰いの小獣',0,2,1,'pink',3,[0],false,'chill',1],
-  ['石殻の小蟲',1,2,1,'purple',5,[2,5],true,'',1],
-  ['燭影の従者',0,2,2,'pink',1,[4],false,'shade',1],
-  ['灰砂の巡礼者',1,2,2,'green',4,[1],false,'',1],
-  ['鉄輪の見張り',1,3,2,'purple',3,[3],false,'stun',1],
-  ['朽ちた角獣',0,3,2,'orange',5,[2],false,'shove',1],
-  ['煤羽の群鳥',0,1,1,'green',2,[1,2],true,'double',1],
-  // Tier II: 12 additions, stronger defense and greater tactical variation.
-  ['鉄鎖の護衛',2,4,2,'purple',4,[1],false,'stun',2],
-  ['霜柱の祈祷師',1,3,2,'pink',1,[0,2],true,'chill',2],
-  ['黄昏の狙撃手',1,3,4,'green',2,[5],false,'shade',2],
-  ['燻る甲虫',2,3,2,'orange',0,[0,3],true,'',2],
-  ['崩壁の槌兵',2,4,3,'purple',3,[0],false,'shove',2],
-  ['裂帛の双刃兵',1,3,2,'green',5,[2],false,'double',2],
-  ['灰泥の再生体',0,3,2,'pink',4,[4],false,'revive',2],
-  ['白蝋の呪術師',1,4,3,'orange',0,[0,1],true,'',2],
-  ['煤鉄の重歩兵',2,5,3,'green',5,[5],false,'',2],
-  ['硝子鋏の狩人',1,4,3,'purple',3,[0,4],true,'',2],
-  ['凍る鐘の番卒',2,3,2,'orange',4,[1,4],true,'chill',2],
-  ['空洞の仮面兵',1,4,2,'pink',1,[3],false,'shade',2],
-  // Tier III: 10 elite prototypes, including the four from 0.9.7.
-  ['黒鉄の衛兵',2,5,3,'purple',4,[1,4],true,'stun',3],
-  ['灰燼の槍兵',2,4,4,'orange',1,[1],false,'shove',3],
-  ['深淵の番人',2,5,2,'pink',0,[3,4,5],true,'',3],
-  ['燭火の狩人',1,4,3,'green',2,[2,5],true,'',3],
-  ['氷環の巨獣',2,5,3,'pink',4,[0,2,4],true,'chill',3],
-  ['黒蝋の亡霊',1,5,3,'purple',0,[3],false,'shade',3],
-  ['錆鎧の戦長',3,6,3,'green',5,[2],false,'stun',3],
-  ['双牙の処刑獣',1,5,2,'orange',3,[0,3],true,'double',3],
-  ['残燼の寄生体',1,4,3,'pink',4,[1],false,'revive',3],
-  ['地割れの守兵',2,6,3,'purple',3,[0,1],true,'shove',3]
- ];
+ const extra=[];
  const known=new Set(normalCards062.map(r=>r[0]));
  for(const row of extra)if(!known.has(row[0])){normalCards062.push(row);known.add(row[0]);}
  const byName=new Map(normalCards062.map(r=>[r[0],r]));
  const effects={
   revive:{short:'再生',description:'初回撃破時にHP全回復。',spent:'再生済'},
   double:{short:'連撃',description:'1回の行動で2回攻撃。'},
-  shade:{short:'隠密',description:'同じ縦列の手前に別の敵がいる間、攻撃対象にできない。'},
+  shade:{short:'隠密',description:'透明ではない敵がいる間、攻撃対象にできない。'},
   chill:{short:'冷気',description:'攻撃を受けると冷気付与。次の移動で1ダメージ。',attack:{frost:true}},
   stun:{short:'ふらつき',description:'攻撃を受けるとふらつき付与。次の攻撃で1ダメージ。',attack:{stagger:true}},
+  poisonPending:{short:'毒（未実装）',description:'敵からの毒付与は未実装。'},
+  bleedPending:{short:'出血（未実装）',description:'敵からの出血付与は未実装。'},
+  pushUp:{short:'強制移動',description:'前方へ移動。',attack:{push:'up'}},
+  pushRight:{short:'強制移動',description:'右へ移動。',attack:{push:'right'}},
   shove:{short:'押し戻し',description:'攻撃を受けると後衛方向に1マス移動。後衛なら移動なし。',attack:{push:'down'}}
  };
  const tier=e=>e?.tier097||byName.get(e?.name)?.[9]||0;
  const effect=e=>effects[e?.ability]||null;
- const shaded=(e,enemies)=>!!e&&e.ability==='shade'&&e.pos<3&&(enemies||[]).some(q=>q!==e&&q.hp>0&&q.pos===e.pos+3);
+ const shaded=(e,enemies)=>!!e&&e.ability==='shade'&&(enemies||[]).some(q=>q!==e&&q.hp>0&&q.ability!=='shade');
  const effectLabel=e=>{const f=effect(e);if(!f)return '';if(e.ability==='revive'&&e.revived)return f.spent;if(e.ability==='shade')return shaded(e,s?.enemies)?'隠密中':'隠密';return f.short;};
  const effectDescription=e=>{const f=effect(e);if(!f)return '';if(e.ability==='revive'&&e.revived)return '再生済み。次の撃破で消滅。';if(e.ability==='shade')return f.description+(shaded(e,s?.enemies)?' 現在：攻撃不可。':' 現在：攻撃可能。');return f.description;};
  // Use the same eligibility check for actual attack, card preview, and
@@ -63,7 +32,7 @@
  // mutual protection cannot occur and a lone unit is always targetable.
  const originalReason=reason;
  reason=function(p,e,...args){
-  if(e?.hp&&!s?.boss&&shaded(e,s?.enemies))return '隠密中：同じ縦列の手前の敵を先に倒してください';
+  if(e?.hp&&!s?.boss&&shaded(e,s?.enemies))return '隠密中：透明ではない敵を先に倒してください';
   return originalReason.call(this,p,e,...args);
  };
  // Special attack flags belong to the outgoing attack, not the enemy's own
@@ -118,7 +87,7 @@
    const p=s.players[0],pos=row[6][0];p.pos=pos;
    const col=pos%3;
    s.enemies=[fromTemplate(row,row[8]==='shade'?col:col+3)];
-   if(row[8]==='shade')s.enemies.push(fromTemplate(byName.get('錆びた斥候'),col+3));
+   if(row[8]==='shade')s.enemies.push(fromTemplate(byName.get('亡者兵士'),col+3));
   }else for(const e of s.enemies)e.tier097=tier(e);
   render();
   return r;

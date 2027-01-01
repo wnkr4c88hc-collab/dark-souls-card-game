@@ -246,7 +246,7 @@
   const p=s.players[s.active],pending=s.mulligan096?.pending||[],eligible=pending.includes(s.active);
   const waiting=s.mulligan096?.remaining??pending.length;
   app.dataset.screen='battle';
-  app.innerHTML='<small>Alpha 0.9.9</small><h2>戦闘準備</h2><section class="opening096"><h3>'+esc(p.name)+' の初期手札</h3>'+
+  app.innerHTML='<small>Alpha 0.9.10</small><h2>戦闘準備</h2><section class="opening096"><h3>'+esc(p.name)+' の初期手札</h3>'+
    '<p>'+(eligible?'攻撃アクションを持つカードがありません。1回だけ6枚すべてを引き直せます。':'ほかのプレイヤーの準備を待っています。')+'</p>'+
    '<div class="opening-hand096">'+p.hand.map(c=>'<div class="playing">'+cardFace058(c)+'</div>').join('')+'</div>'+
    (eligible?'<div class="nav096">'+btn('6枚を引き直す','mulligan096-redraw',false,'primary')+btn('そのまま開始','mulligan096-keep')+'</div>':'')+
