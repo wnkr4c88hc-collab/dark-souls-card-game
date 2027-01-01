@@ -1,5 +1,5 @@
 /* Transport adapter for the installed engine. No battle rules or card database. */
-import {captureFeedback,captureVisualState,visualBatch,hasVisuals,createOnlineEffects} from "./online-fx.js?v=0980";
+import {captureFeedback,captureVisualState,visualBatch,hasVisuals,createOnlineEffects} from "./online-fx.js?v=0990";
 const SDK='https://www.gstatic.com/firebasejs/13.5.1/';
 const CONFIG={
  apiKey:'AIzaSyA7CF6xLnZgezjaYTNuPVjK2GEAHD_qa_U',
@@ -230,8 +230,8 @@ export function allowedAction(state,index,key,host,editor){
  const p=state.players[index];
  if(key.startsWith('skill096-')){
   if(!p||p.ready||p.hero)return false;
-  return p.name==='暗殺者'&&key==='skill096-boost'&&!p.used?.attack||
-   p.name==='魔術師'&&key==='skill096-draw'&&p.deck.length>=2||
+  return p.name==='暗殺者'&&/^skill096-back[0-5]$/.test(key)&&state.enemies.some(e=>e.hp>0&&e.pos===Number(key.at(-1))&&e.pos%3===p.pos%3)||
+   p.name==='魔術師'&&key==='skill096-spell'&&!p.used?.attack||
    p.name==='伝令'&&/^skill096-heal[0-3]$/.test(key)&&!!state.players[Number(key.at(-1))]?.discard.length;
  }
  return /^(card\d+|enemy[0-5]|ready|exchange|move|cancel|cancelall|mode063_\d+|itemMode615_\d+|itemUse615_\d+)$/.test(key)||

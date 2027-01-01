@@ -88,9 +88,9 @@
  const roleIndex=p=>jobs.indexOf(p?.name);
  const skillInfo=[
   ['堅守','防御時、スタミナなしで3ダメージ軽減'],
-  ['集中','次のダメージ攻撃のATK＋1'],
-  ['応急処置','対象1人の捨て札を最大2枚、山札の下へ戻す'],
-  ['精神集中','山札から2枚ドロー']
+  ['致命の一撃','同じ縦列の敵に防御無視の1ダメージ'],
+  ['応急処置','対象1人の捨て札を最大3枚、山札の下へ戻す'],
+  ['魔力解放','魔法属性攻撃のスタミナを免除']
  ];
  const baseDefend=defend;
  defend=function(k,...args){
@@ -101,29 +101,29 @@
   if(s?.screen!=='battle'||s.phase!=='player')return false;
   const p=s.players[index];if(!p||p.ready||p.hero)return false;
   const role=roleIndex(p);
-  if(role===1&&key==='skill096-boost'&&!p.used.attack){
-   p.hero=true;p.heroBoost096=true;log(p.name+'：集中（次の攻撃＋1）');return true;
+  if(role===1&&/^skill096-back[0-5]$/.test(key)){
+   const e=s.enemies.find(e=>e.hp>0&&e.pos===Number(key.at(-1))&&e.pos%3===p.pos%3);
+   if(!e||(s.boss?.name==='覇王ウォルニール'&&e.role==='boss'))return false;
+   p.hero=true;e.hp=Math.max(0,e.hp-1);revive071(e);bossDamage(e,1);log(p.name+'：致命の一撃 1 DMG');victory071();return true;
   }
   if(role===2&&/^skill096-heal[0-3]$/.test(key)){
    const q=s.players[Number(key.at(-1))];if(!q||!q.discard.length)return false;
-   const recovered=q.discard.splice(0,2);q.deck.push(...recovered);
+   const recovered=q.discard.splice(0,3);q.deck.push(...recovered);
    p.hero=true;log(p.name+'：応急処置 '+q.name+' '+recovered.length+'枚回復');return true;
   }
-  if(role===3&&key==='skill096-draw'&&p.deck.length>=2){
-   p.hero=true;draw(p,2);log(p.name+'：精神集中 2ドロー');return true;
-  }
+  if(role===3&&key==='skill096-spell'&&!p.used.attack){p.heroBoost096=!p.heroBoost096;s.selected=[];return true;}
   return false;
  }
- const damageBase=attackDamage;
- attackDamage=function(w,e){
-  const p=s?.players?.[s.active],m=w&&mode063(w);
-  return p?.heroBoost096&&m?.[0]>0?Math.max(0,m[0]+1+(p.buff615?.bonus||0)-(weaknessHit(w,e)?0:e.def)):damageBase.apply(this,arguments);
- };
+ const basePlayer=player;
+ player=function(j,i){const p=basePlayer.apply(this,arguments);p.taunt=[10,8,4,5][j];return p;};
+ const spellEligible=(p,w)=>p?.name==='魔術師'&&!p.hero&&p.heroBoost096&&w&&attackColors[w.n]==='pink';
+ const baseMode=mode063;
+ mode063=function(w){const m=baseMode.apply(this,arguments);return m&&s?.phase==='player'&&spellEligible(s.players[s.active],w)?[m[0],[],...m.slice(2)]:m;};
  const attackBase=attack;
  attack=function(...args){
-  const p=s?.players?.[s.active],w=p?.hand.find(c=>c.id===s.weapon),boost=!!p?.heroBoost096&&!!w&&mode063(w)[0]>0,used=!!p?.used.attack;
+  const p=s?.players?.[s.active],w=p?.hand.find(c=>c.id===s.weapon),boost=spellEligible(p,w),used=!!p?.used.attack;
   const r=attackBase.apply(this,args);
-  if(boost&&!used&&p.used.attack)p.heroBoost096=false;
+  if(boost&&!used&&p.used.attack){p.hero=true;p.heroBoost096=false;log(p.name+'：魔力解放');}
   return r;
  };
  const restBase=rest;
@@ -168,7 +168,7 @@
    const modes=s.phase==='defend'?guards064(c):modes063(c);
    html+='<span class="hand-cost096">'+modes.map(m=>'<span><b>'+(m[2]?'Q':'S')+'</b> '+(m[1].map(deckChip069).join('')||'0')+'</span>').join('')+'</span>';
   }
-  if(s?.phase==='player'&&s.players[s.active]?.heroBoost096&&canAttack067(c)&&modes063(c).some(m=>m[0]>0))html+='<span class="boost096">集中＋1</span>';
+  if(s?.phase==='player'&&s.players[s.active]?.heroBoost096&&canAttack067(c)&&attackColors[c.n]==='pink')html+='<span class="boost096">魔力解放</span>';
   const attr=(items615[c.n]||[]).find(m=>m.color);
   if(attr)html+='<span class="gem096" style="color:'+weaknessColors[attr.color]+'">● '+weaknessNames[attr.color]+'</span>';
   return html;
@@ -236,17 +236,17 @@
    const row=app.querySelector?.('[data-a="exchange"]')?.parentElement;
    if(!row)return;
    let buttons='';
-   if(role===1)buttons=btn('集中を使う','skill096-boost',p.hero||p.ready||p.used.attack);
+   if(role===1)buttons=s.enemies.filter(e=>e.hp>0&&e.pos%3===p.pos%3&&!(s.boss?.name==='覇王ウォルニール'&&e.role==='boss')).map(e=>btn(esc(e.name)+' に1ダメージ','skill096-back'+e.pos,p.hero||p.ready)).join('');
    if(role===2)buttons=s.players.map((q,i)=>btn(esc(q.name)+' を回復','skill096-heal'+i,p.hero||p.ready||!q.discard.length)).join('');
-   if(role===3)buttons=btn('2枚ドロー','skill096-draw',p.hero||p.ready||p.deck.length<2);
-   row.insertAdjacentHTML?.('afterend','<div class="skill096"><b>'+skillInfo[role][0]+'</b><small>'+skillInfo[role][1]+' ／ '+(p.hero?'使用済み':'休息まで1回')+'</small>'+buttons+(p.heroBoost096?'<small>次の攻撃：ATK＋1</small>':'')+'</div>');
+   if(role===3)buttons=btn(p.heroBoost096?'魔力解放を解除':'魔力解放を準備','skill096-spell',p.hero||p.ready||p.used.attack);
+   row.insertAdjacentHTML?.('afterend','<div class="skill096"><b>'+skillInfo[role][0]+'</b><small>'+skillInfo[role][1]+' ／ '+(p.hero?'使用済み':'休息まで1回')+'</small>'+buttons+(p.heroBoost096?'<small>魔法攻撃：スタミナ免除</small>':'')+'</div>');
   }
  }
  function openingView(){
   const p=s.players[s.active],pending=s.mulligan096?.pending||[],eligible=pending.includes(s.active);
   const waiting=s.mulligan096?.remaining??pending.length;
   app.dataset.screen='battle';
-  app.innerHTML='<small>Alpha 0.9.8</small><h2>戦闘準備</h2><section class="opening096"><h3>'+esc(p.name)+' の初期手札</h3>'+
+  app.innerHTML='<small>Alpha 0.9.9</small><h2>戦闘準備</h2><section class="opening096"><h3>'+esc(p.name)+' の初期手札</h3>'+
    '<p>'+(eligible?'攻撃アクションを持つカードがありません。1回だけ6枚すべてを引き直せます。':'ほかのプレイヤーの準備を待っています。')+'</p>'+
    '<div class="opening-hand096">'+p.hand.map(c=>'<div class="playing">'+cardFace058(c)+'</div>').join('')+'</div>'+
    (eligible?'<div class="nav096">'+btn('6枚を引き直す','mulligan096-redraw',false,'primary')+btn('そのまま開始','mulligan096-keep')+'</div>':'')+

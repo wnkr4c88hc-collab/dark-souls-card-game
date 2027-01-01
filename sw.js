@@ -1,6 +1,6 @@
-const cacheName = 'card-adventure-alpha-0980';
+const cacheName = 'card-adventure-alpha-0990';
 const resources = ['./','./index.html','./manifest.webmanifest','./online.html','./campaign-link.html',
-  ...['style.css','duel.css','game.js','ui-update.js','duel.js','animation.js','save.js','reward-choice.js','online.css'].map(name => './'+name+'?v=0880'), './online-entry.js?v=0980', './campaign-link.css?v=0980', './campaign-link.js?v=0980', './online.js?v=0980', './map-display.js?v=0980', './online-fx.js?v=0980', './reward-eligibility.js?v=0980', './system096.js?v=0980', './system096.css?v=0980', './journey097.js?v=0980', './journey097.css?v=0980', './enemies098.js?v=0980', './enemies098.css?v=0980'];
+  ...['style.css','duel.css','game.js','ui-update.js','duel.js','animation.js','save.js','reward-choice.js','online.css'].map(name => './'+name+'?v=0880'), './online-entry.js?v=0990', './campaign-link.css?v=0990', './campaign-link.js?v=0990', './online.js?v=0990', './map-display.js?v=0990', './online-fx.js?v=0990', './reward-eligibility.js?v=0990', './system096.js?v=0990', './system096.css?v=0990', './journey097.js?v=0990', './journey097.css?v=0990', './enemies098.js?v=0990', './enemies098.css?v=0990'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(cacheName).then(cache => cache.addAll(resources)).then(()=>self.skipWaiting()));
 });
