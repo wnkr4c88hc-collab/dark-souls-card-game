@@ -1,3 +1,6 @@
-Alpha 0.9.10
-Full repository snapshot. Start NEW GAME: old saves may contain removed prototype enemies.
-50 photographed enemy entries replace prototypes; printed HP, defense, attack, souls. Normal rewards sum enemy printed souls. Invisibility checks non-invisible enemies. Enemy poison/bleed effects not implemented; no invented substitute. Attack symbols/area and movement handling need further verification, boss data unchanged. Browser/online not tested.
+Alpha 0.9.11
+0.9.10 の上書き更新用。ZIP を展開して中身を既存 GitHub リポジトリに上書きしてください。
+変更：既存の英語敵名31件の日本語表示（意訳・カタカナ）。内部名、敵データ、HP、ソウル、エンカウント構成は変更なし。
+初手引き直し、通常の遠距離攻撃は現行処理を維持。
+バージョン表示・キャッシュ参照更新。Firebase ルール変更不要。
+既存の特殊能力、毒・出血などの未確定処理には手を加えていません。

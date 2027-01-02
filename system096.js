@@ -4,7 +4,45 @@
  'use strict';
  if(typeof start!=='function'||typeof render!=='function')return;
  const isOnline=()=>typeof location!=='undefined'&&/campaign-link\.html$/.test(location.pathname);
- const localize=x=>String(x??'').replace(/知性/g,'理力').replace(/(\d+)\s*魂/g,'$1 ソウル');
+ // UI-only translations of existing enemy IDs; state, saves, and network keys stay untouched.
+ const enemyLabels09110=Object.freeze({
+  "Irithyllian Beast Hound": "イルシールの獣犬",
+  "Peasant Hollow": "農民の亡者",
+  "Crossbow Grave Warden": "墓守（クロスボウ）",
+  "Irithyllian Slave Assassin": "イルシールの奴隷（暗殺者）",
+  "Irithyllian Slave Warrior": "イルシールの奴隷（戦士）",
+  "Winged Corvian": "翼のあるコルビアン",
+  "Ghru Leaper": "グルー（跳躍型）",
+  "Crossbow Hollow": "亡者（クロスボウ）",
+  "Hollow Manservant": "亡者の従僕",
+  "Ghru Spearman": "グルー（槍兵）",
+  "Ghru Shaman": "グルー（呪術師）",
+  "Ravenous Crystal Lizard": "大結晶トカゲ",
+  "Cathedral Grave Warden": "聖堂の墓守",
+  "Lycanthrope Hunter": "ライカンスロープの狩人",
+  "Cathedral Evangelist": "聖堂の教導師",
+  "Fire Witch": "火の魔女",
+  "Corpse Grub": "蛆人",
+  "Irithyllian Slave Sorcerer": "イルシールの奴隷（魔術師）",
+  "Giant Hound Rat": "巨大ネズミ",
+  "Pontiff Knight Swordsman": "法王騎士（剣士）",
+  "Cathedral Knight": "聖堂騎士",
+  "Monstrosity of Sin": "罪の異形",
+  "Gravewarden Skeleton": "墓守のスケルトン",
+  "Black Knight Greataxeman": "黒騎士（大斧）",
+  "Black Knight Ultra Greatswordsman": "黒騎士（特大剣）",
+  "Darkwraith": "ダークレイス",
+  "Giant Slave": "巨人の奴隷",
+  "Elder Ghru": "長老グルー",
+  "Sulyvahn’s Beast": "サリヴァーンの獣",
+  "Pus of Man": "人の膿",
+  "Demon Cleric": "デーモンの聖職者"
+});
+ const enemyNamePattern09110=new RegExp(Object.keys(enemyLabels09110)
+   .map(name=>name.replace(/[.*+?^$(){}|\[\]\\]/g,'\\$&')).sort((a,b)=>b.length-a.length).join('|'),'g');
+ const localize=x=>String(x??'').replace(/知性/g,'理力').replace(/(\d+)\s*魂/g,'$1 ソウル')
+   .replace(enemyNamePattern09110,name=>enemyLabels09110[name])
+   .replace(/Alpha (?:0\.7\.[56789]|0\.8\.\d+(?:\.\d+)?|0\.9\.\d+(?:\.\d+)?)/g,'Alpha 0.9.11');
  const esc=x=>String(x??'').replace(/[&<>"']/g,k=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[k]));
  const rank=c=>({atk:0,block:1,dodge:1,st:2,item:3,remnant:3})[c?.t]??4;
  const order=(a,b)=>rank(a)-rank(b)||String(a?.n||'').localeCompare(String(b?.n||''),'ja');
@@ -246,7 +284,7 @@
   const p=s.players[s.active],pending=s.mulligan096?.pending||[],eligible=pending.includes(s.active);
   const waiting=s.mulligan096?.remaining??pending.length;
   app.dataset.screen='battle';
-  app.innerHTML='<small>Alpha 0.9.10</small><h2>戦闘準備</h2><section class="opening096"><h3>'+esc(p.name)+' の初期手札</h3>'+
+  app.innerHTML='<small>Alpha 0.9.11</small><h2>戦闘準備</h2><section class="opening096"><h3>'+esc(p.name)+' の初期手札</h3>'+
    '<p>'+(eligible?'攻撃アクションを持つカードがありません。1回だけ6枚すべてを引き直せます。':'ほかのプレイヤーの準備を待っています。')+'</p>'+
    '<div class="opening-hand096">'+p.hand.map(c=>'<div class="playing">'+cardFace058(c)+'</div>').join('')+'</div>'+
    (eligible?'<div class="nav096">'+btn('6枚を引き直す','mulligan096-redraw',false,'primary')+btn('そのまま開始','mulligan096-keep')+'</div>':'')+

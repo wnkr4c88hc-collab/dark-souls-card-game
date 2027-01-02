@@ -9,6 +9,7 @@
  const extra=[];
  const known=new Set(normalCards062.map(r=>r[0]));
  for(const row of extra)if(!known.has(row[0])){normalCards062.push(row);known.add(row[0]);}
+ const displayName=name=>globalThis.CardSystem096?.localize(name)||String(name??'');
  const byName=new Map(normalCards062.map(r=>[r[0],r]));
  const effects={
   revive:{short:'再生',description:'初回撃破時にHP全回復。',spent:'再生済'},
@@ -68,7 +69,7 @@
    children.push(option('通常敵3体'));
    for(let t=1;t<=3;t++){
     const group=document.createElement('optgroup');group.label='雑魚敵 Lv.'+t+'（'+normalCards062.filter(r=>r[9]===t).length+'種）';
-    for(const row of normalCards062.filter(r=>r[9]===t))group.append(option(row[0],row[0]+(effects[row[8]]?' · '+effects[row[8]].short:'')));
+    for(const row of normalCards062.filter(r=>r[9]===t))group.append(option(row[0],displayName(row[0])+(effects[row[8]]?' · '+effects[row[8]].short:'')));
     children.push(group);
    }
    const bossesGroup=document.createElement('optgroup');bossesGroup.label='ボス';for(const name of Object.keys(B))bossesGroup.append(option(name));children.push(bossesGroup);
@@ -107,7 +108,7 @@
    tag.className='tier097 enemy-info098 tier-'+t+(shaded(e,s.enemies)?' concealed098':'');
    tag.textContent=(t?'Lv.'+t:'')+(label?' · '+label:'');
    if(!tag.parentElement)cell.append(tag);
-   if(label)cell.title=e.name+'：'+effectDescription(e);
+   if(label)cell.title=displayName(e.name)+'：'+effectDescription(e);
   }
   const e=s.enemies?.[s.idx],desc=effectDescription(e);
   if(desc&&['defend','resolved','evaded'].includes(s.phase)){
